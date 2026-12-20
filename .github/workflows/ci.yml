@@ -13,9 +13,17 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
 
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            . -> target
+            apps/fx -> apps/fx/target
+
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+          cache: "npm"
+          cache-dependency-path: apps/settings/package-lock.json
 
       - name: Settings frontend tests & build
         working-directory: apps/settings
