@@ -1,6 +1,9 @@
 <#
 .SYNOPSIS
     Packages pre-built DriftDock release binaries, assets, presets, and installers into a GitHub Release ZIP + SHA256.
+.NOTES
+    Requires Visual Studio's MSVC x64 build tools to inspect imports. Any required
+    VC runtime files are copied from the Visual Studio REDIST tree.
 #>
 [CmdletBinding()]
 param(
@@ -25,6 +28,9 @@ foreach ($bin in @($DockBin, $SettingsBin, $FxBin)) {
     }
 }
 
+. (Join-Path $PSScriptRoot 'VcRuntime.ps1')
+$runtimeFiles = @(Get-VcRuntimeFiles -Binaries @($DockBin, $SettingsBin, $FxBin))
+
 if (Test-Path $StageDir) { Remove-Item -Path $StageDir -Recurse -Force }
 if (Test-Path $ZipPath) { Remove-Item -Path $ZipPath -Force }
 New-Item -ItemType Directory -Path $StageDir -Force | Out-Null
@@ -33,6 +39,12 @@ New-Item -ItemType Directory -Path $StageDir -Force | Out-Null
 Copy-Item $DockBin (Join-Path $StageDir "driftdock.exe") -Force
 Copy-Item $SettingsBin (Join-Path $StageDir "driftdock-settings.exe") -Force
 Copy-Item $FxBin (Join-Path $StageDir "driftdock-fx.exe") -Force
+foreach ($runtime in $runtimeFiles) {
+    Copy-Item -LiteralPath $runtime -Destination $StageDir -Force
+}
+# Let the per-user installer validate the same DLLs that were staged for the ZIP.
+$runtimeNames = @($runtimeFiles | ForEach-Object { Split-Path -Leaf $_ })
+[IO.File]::WriteAllLines((Join-Path $StageDir 'vc-runtime.txt'), [string[]]$runtimeNames)
 
 # Universal cursor pack & seasonal JSON presets
 $CursorsSrc = Join-Path $RepoRoot "assets\cursors\winter"

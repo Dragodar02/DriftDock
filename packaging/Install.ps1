@@ -12,6 +12,21 @@ param(
 
 $ErrorActionPreference = "Stop"
 $SourceDir = Split-Path -Parent $MyInvocation.MyCommand.Path
+$requiredBins = @("driftdock.exe", "driftdock-settings.exe", "driftdock-fx.exe")
+$runtimeManifest = Join-Path $SourceDir 'vc-runtime.txt'
+if (Test-Path -LiteralPath $runtimeManifest -PathType Leaf) {
+    foreach ($dll in (Get-Content -LiteralPath $runtimeManifest)) {
+        if ($dll -notmatch '^(?:vcruntime|msvcp|msvcr|concrt|vcomp|vccorlib)\d[\w]*\.dll$') {
+            throw "Invalid CRT file name in vc-runtime.txt: $dll"
+        }
+        $requiredBins += $dll
+    }
+}
+foreach ($bin in $requiredBins) {
+    if (-not (Test-Path -LiteralPath (Join-Path $SourceDir $bin) -PathType Leaf)) {
+        throw "Missing required file next to Install.ps1: $bin"
+    }
+}
 
 Write-Host ""
 Write-Host "=== DriftDock Installer ===" -ForegroundColor Cyan
@@ -31,13 +46,8 @@ Start-Sleep -Milliseconds 300
 # 2. Copy binaries & assets
 New-Item -ItemType Directory -Path $InstallDir -Force | Out-Null
 
-$requiredBins = @("driftdock.exe", "driftdock-settings.exe", "driftdock-fx.exe")
 foreach ($bin in $requiredBins) {
-    $src = Join-Path $SourceDir $bin
-    if (-not (Test-Path $src)) {
-        throw "Missing required file next to Install.ps1: $bin"
-    }
-    Copy-Item -Path $src -Destination (Join-Path $InstallDir $bin) -Force
+    Copy-Item -LiteralPath (Join-Path $SourceDir $bin) -Destination (Join-Path $InstallDir $bin) -Force
 }
 
 foreach ($extra in @("Uninstall.ps1", "Uninstall.bat", "LICENSE", "NOTICE", "README.md")) {
