@@ -1394,13 +1394,36 @@ float4 garlandFragment(SignOut i) : SV_Target {
         rgb = lerp(rgb, float3(0.16, 0.18, 0.22), sock * 0.9);
         alpha = max(alpha, sock * 0.85);
 
-        // Minimalist warm glass-gold palette: warm champagne gold, candle amber, frosted ice, subtle ruby & emerald
+        // Seasonal palette driven by signSpan.x:
+        // 0 = Winter (glass-gold + ice + ruby + emerald), 1 = Autumn (amber/honey/maple),
+        // 2 = Spring (sakura pink/peach/blossom white), 3 = Summer (firefly gold/sky cyan/mint).
         uint ci = uint(abs(idx)) % 7;
-        float3 col = float3(1.00, 0.82, 0.42); // warm champagne gold (most common!)
-        if (ci == 1) col = float3(1.00, 0.64, 0.28); // cozy candle amber
-        else if (ci == 2) col = float3(0.84, 0.94, 1.00); // frosted winter ice
-        else if (ci == 4) col = float3(1.00, 0.36, 0.42); // festive ruby
-        else if (ci == 6) col = float3(0.38, 0.88, 0.62); // soft pine emerald
+        float pal = signSpan.x;
+        float3 col = float3(1.00, 0.82, 0.42);
+        if (pal > 0.5 && pal < 1.5) {
+            // Autumn warm lantern lights
+            col = float3(1.00, 0.66, 0.18);
+            if (ci == 1 || ci == 4) col = float3(0.95, 0.38, 0.16);
+            else if (ci == 2 || ci == 5) col = float3(1.00, 0.84, 0.44);
+            else if (ci == 6) col = float3(0.86, 0.24, 0.22);
+        } else if (pal >= 1.5 && pal < 2.5) {
+            // Spring sakura blossom lights
+            col = float3(0.99, 0.72, 0.86);
+            if (ci == 1 || ci == 4) col = float3(1.00, 0.92, 0.96);
+            else if (ci == 2 || ci == 5) col = float3(1.00, 0.82, 0.72);
+            else if (ci == 6) col = float3(0.86, 0.74, 0.98);
+        } else if (pal >= 2.5) {
+            // Summer glowing lanterns
+            col = float3(0.98, 0.94, 0.54);
+            if (ci == 1 || ci == 4) col = float3(0.38, 0.84, 0.98);
+            else if (ci == 2 || ci == 5) col = float3(0.45, 0.94, 0.72);
+        } else {
+            // Winter glass-gold classic
+            if (ci == 1) col = float3(1.00, 0.64, 0.28);
+            else if (ci == 2) col = float3(0.84, 0.94, 1.00);
+            else if (ci == 4) col = float3(1.00, 0.36, 0.42);
+            else if (ci == 6) col = float3(0.38, 0.88, 0.62);
+        }
 
         // Calm slow breathing shimmer + gentle traveling sparkle wave across the monitor
         float phase = idx * 1.73 + arch * 0.5;
@@ -1434,9 +1457,34 @@ float4 garlandFragment(SignOut i) : SV_Target {
 // Ultra-subtle nighttime Northern Lights (Aurora) shimmering gently behind the top garland (22:00..06:00).
 // Kept around ~10-12% max opacity with smooth exponential vertical falloff so it feels atmospheric, never distracting.
 float4 auroraFragment(SignOut i) : SV_Target {
-    // 0 at top screen edge, 1 at bottom of the 150-DIP aurora veil
+    // 0 at top screen edge, 1 at bottom of the 150-DIP veil
     float v = saturate(((signAnchor.y + signSize.y) - i.world.y) / max(signSize.y, 1.0));
     float u = i.world.x / max(viewSize.x, 1.0);
+
+    // Summer mode (signSpan.y >= 2.5): gentle glowing evening fireflies drifting across the upper sky!
+    if (signSpan.y >= 2.5) {
+        float3 sumRgb = float3(0.0, 0.0, 0.0);
+        float sumA = 0.0;
+        [unroll]
+        for (int k = 0; k < 14; k++) {
+            float fk = float(k);
+            float fx = frac(0.07 + fk * 0.1731 + 0.025 * sin(time * (0.22 + 0.03 * fk) + fk * 2.1));
+            float fy = 0.16 + 0.64 * frac(0.21 + fk * 0.3917) + 0.08 * cos(time * (0.45 + 0.05 * fk) + fk * 1.7);
+            float2 d = float2((u - fx) * viewSize.x, (v - fy) * signSize.y);
+            float r2 = dot(d, d);
+            float pulse = 0.25 + 0.75 * pow(saturate(0.5 + 0.5 * sin(time * (1.4 + 0.21 * fk) + fk * 3.7)), 2.2);
+            float halo = exp(-r2 / 95.0) * 0.42 * pulse;
+            float core = exp(-r2 / 6.5) * 0.95 * pulse;
+            float3 fcol = (k % 3 == 0) ? float3(0.66, 0.98, 0.56) : float3(1.00, 0.93, 0.46);
+            sumRgb += fcol * (halo + core);
+            sumA = max(sumA, saturate((halo * 0.65 + core) * (signSpan.x * 4.5)));
+        }
+        float env = smoothstep(0.0, 0.08, u) * smoothstep(1.0, 0.92, u) * smoothstep(1.0, 0.72, v);
+        float a = saturate(sumA * env);
+        if (a <= 0.003) discard;
+        return float4(sumRgb * env * min(1.0, signSpan.x * 4.5), a);
+    }
+
     // Smooth horizontal edge taper + airy vertical curtain falloff
     float envX = smoothstep(0.0, 0.14, u) * smoothstep(1.0, 0.86, u);
     float envY = smoothstep(0.0, 0.14, v) * exp(-v * 2.55);

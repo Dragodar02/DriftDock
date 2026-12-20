@@ -5,17 +5,25 @@
 
 use std::sync::{Mutex, mpsc};
 
+#[cfg(feature = "multiplayer")]
 use snowhush_core::snowman::room::{self, Failure, Heard, Room, State};
+#[cfg(not(feature = "multiplayer"))]
+use snowhush_core::snowman::room::{Failure, Room, State};
 use snowhush_core::text::tr;
+#[cfg(feature = "multiplayer")]
 use snowhush_net::{Event, play};
-use windows::Win32::Foundation::{HANDLE, HGLOBAL};
+#[cfg(feature = "multiplayer")]
 use windows::Win32::Security::Authentication::Identity::{GetUserNameExW, NameDisplay};
+use windows::Win32::Foundation::{HANDLE, HGLOBAL};
 use windows::Win32::System::DataExchange::{CloseClipboard, EmptyClipboard, GetClipboardData, OpenClipboard, SetClipboardData};
 use windows::Win32::System::Memory::{GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalUnlock};
 use windows::Win32::System::Ole::CF_UNICODETEXT;
+#[cfg(feature = "multiplayer")]
 use windows::core::PWSTR;
 
+#[cfg(feature = "multiplayer")]
 use crate::log;
+#[cfg(feature = "multiplayer")]
 use crate::wallpaper;
 
 /// The room as the menu shows it: what is going on, whether hosting it, and whether in one at all.
@@ -24,9 +32,11 @@ static SHOWN: Mutex<(Option<String>, bool, bool)> = Mutex::new((None, false, fal
 static NOTICE: Mutex<Option<(String, std::time::Instant)>> = Mutex::new(None);
 
 /// The room being opened or joined, waiting on what the site says.
+#[cfg_attr(not(feature = "multiplayer"), allow(dead_code))]
 pub struct Opening(mpsc::Receiver<(Option<String>, bool)>, Option<String>);
 
 /// What friends see this player called: the first of the account's names.
+#[cfg(feature = "multiplayer")]
 fn name() -> String {
     let mut buffer = [0u16; 256];
     let mut size = buffer.len() as u32;
@@ -39,6 +49,7 @@ fn name() -> String {
 
 /// The relay to go through and whether playing online is on, as the site says; iroh's own relays and on when it can't
 /// be asked.
+#[cfg(feature = "multiplayer")]
 fn settings() -> (Option<String>, bool) {
     if let Ok(own) = std::env::var("SNOWHUSH_RELAY") {
         return (Some(own), true);
@@ -53,30 +64,38 @@ fn settings() -> (Option<String>, bool) {
 pub fn open(room: &mut Room, invite: Option<String>) -> Opening {
     room.opening(invite.is_some());
     let (sender, said) = mpsc::channel();
+    #[cfg(feature = "multiplayer")]
     let _ = std::thread::Builder::new().name("fight".into()).spawn(move || {
         let _ = sender.send(settings());
     });
+    #[cfg(not(feature = "multiplayer"))]
+    let _ = sender.send((None, false));
     Opening(said, invite)
 }
 
 /// Goes on opening or joining once the site has said whether to; returns whether it is past that.
 pub fn go_on(opening: &Opening, room: &mut Room) -> bool {
-    let Ok((relay, online)) = opening.0.try_recv() else { return false };
+    let Ok((_relay, online)) = opening.0.try_recv() else { return false };
     if !online {
         room.fail(Failure::Unavailable);
         return true;
     }
-    let name = name();
-    match &opening.1 {
-        Some(invite) => play::join(invite.trim().trim_start_matches("snowhush://join/"), &name, relay.as_deref()),
-        None => play::host(&name, relay.as_deref()),
+    #[cfg(feature = "multiplayer")]
+    {
+        let name = name();
+        match &opening.1 {
+            Some(invite) => play::join(invite.trim().trim_start_matches("snowhush://join/"), &name, _relay.as_deref()),
+            None => play::host(&name, _relay.as_deref()),
+        }
     }
     true
 }
 
 /// Hands what the network said happened to the room. Returns the throws others made that counted, `from` and `at`.
 pub fn listen(room: &mut Room, now: f64) -> Vec<(String, String)> {
+    #[cfg_attr(not(feature = "multiplayer"), allow(unused_mut))]
     let mut thrown = Vec::new();
+    #[cfg(feature = "multiplayer")]
     while let Some(event) = play::next() {
         let heard = match event {
             Event::Room { ticket, me } => {
@@ -99,12 +118,20 @@ pub fn listen(room: &mut Room, now: f64) -> Vec<(String, String)> {
         };
         thrown.extend(room.take(heard, now));
     }
+    #[cfg(not(feature = "multiplayer"))]
+    let _ = (room, now);
     thrown
 }
 
 pub fn leave(room: &mut Room) {
+    #[cfg(feature = "multiplayer")]
     play::leave();
     room.leave();
+}
+
+pub fn throw_at(_target: &str) {
+    #[cfg(feature = "multiplayer")]
+    play::throw(_target);
 }
 
 /// Puts text on the clipboard.

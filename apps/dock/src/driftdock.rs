@@ -29,41 +29,41 @@ pub fn season_labels(lang: Language) -> SeasonLabels {
         Language::Uk => SeasonLabels {
             header: "Сезон DriftDock",
             winter: "Зима (Сніг і Дід Мороз)",
-            autumn: "Осінь (Листя)",
-            spring: "Весна (Сакура)",
-            summer: "Літо (Дощ)",
+            autumn: "Осінь (Листя і Лисичка)",
+            spring: "Весна (Сакура і Котик)",
+            summer: "Літо (Дощ і Жабка)",
             off: "Вимкнути ефекти",
         },
         Language::Pl => SeasonLabels {
             header: "Sezon DriftDock",
             winter: "Zima (Śnieg i Mikołaj)",
-            autumn: "Jesień (Liście)",
-            spring: "Wiosna (Sakura)",
-            summer: "Lato (Deszcz)",
+            autumn: "Jesień (Liście i Lis)",
+            spring: "Wiosna (Sakura i Kotek)",
+            summer: "Lato (Deszcz i Żabka)",
             off: "Wyłącz efekty",
         },
         Language::Ru => SeasonLabels {
             header: "Сезон DriftDock",
             winter: "Зима (Снег и Дед Мороз)",
-            autumn: "Осень (Листья)",
-            spring: "Весна (Сакура)",
-            summer: "Лето (Дождь)",
+            autumn: "Осень (Листья и Лисичка)",
+            spring: "Весна (Сакура и Котик)",
+            summer: "Лето (Дождь и Лягушка)",
             off: "Выключить эффекты",
         },
         Language::De => SeasonLabels {
             header: "DriftDock Saison",
             winter: "Winter (Schnee & Santa)",
-            autumn: "Herbst (Laub)",
-            spring: "Frühling (Kirschblüten)",
-            summer: "Sommer (Regen)",
+            autumn: "Herbst (Laub & Fuchs)",
+            spring: "Frühling (Sakura & Katze)",
+            summer: "Sommer (Regen & Frosch)",
             off: "Effekte aus",
         },
         _ => SeasonLabels {
             header: "DriftDock Season",
             winter: "Winter (Snow & Santa)",
-            autumn: "Autumn (Leaves)",
-            spring: "Spring (Blossom)",
-            summer: "Summer (Rain)",
+            autumn: "Autumn (Leaves & Fox)",
+            spring: "Spring (Blossom & Cat)",
+            summer: "Summer (Rain & Frog)",
             off: "Effects Off",
         },
     }
@@ -78,7 +78,16 @@ pub struct DriftBridge {
 impl DriftBridge {
     #[must_use]
     pub fn new() -> Self {
-        let settings = driftdock_ipc::load_settings();
+        let mut settings = driftdock_ipc::load_settings();
+        if settings.auto_season {
+            let cal_id = driftdock_ipc::current_calendar_season_id();
+            if !settings.active_season.eq_ignore_ascii_case(cal_id)
+                && let Some(preset) = SeasonPreset::builtin_by_id(cal_id)
+            {
+                settings.apply_preset(preset);
+                let _ = driftdock_ipc::save_settings(&settings);
+            }
+        }
         let writer = BridgeWriter::create();
         let bridge = Self {
             writer,
@@ -161,6 +170,8 @@ impl DriftBridge {
         hover_max_lift: f32,
         expanded: bool,
         dock_visible: bool,
+        weather_condition: u8,
+        weather_is_night: u8,
     ) {
         let snap = BridgeSnapshot {
             dock_pid: std::process::id(),
@@ -175,6 +186,12 @@ impl DriftBridge {
             dock_visible: u8::from(dock_visible && dock_rect.is_some()),
             menubar_visible: u8::from(menubar_rect.is_some()),
             request_quit: 0,
+            weather_condition,
+            weather_is_night,
+            season_palette: driftdock_ipc::season_palette_index(
+                &self.settings.active_season,
+                self.settings.active.particle_mode,
+            ),
             ..Default::default()
         };
         self.last_snap = snap;

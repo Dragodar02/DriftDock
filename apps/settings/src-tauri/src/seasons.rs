@@ -159,6 +159,14 @@ pub async fn save_driftdock_settings(
 ) -> Result<SeasonsState, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let prev = load_settings();
+        let mut sync_dock = sync_dock_appearance.unwrap_or(false);
+        if settings.auto_season && !prev.auto_season {
+            let cal = driftdock_ipc::current_calendar_season_id();
+            if let Some(preset) = SeasonPreset::builtin_by_id(cal) {
+                settings.apply_preset(preset);
+                sync_dock = true;
+            }
+        }
         settings.revision = prev.revision.max(settings.revision).saturating_add(1);
         settings.active.intensity = settings.active.intensity.min(100);
         if settings.active.particle_mode == ParticleMode::None
@@ -170,7 +178,7 @@ pub async fn save_driftdock_settings(
             settings.fx_enabled = false;
         }
         save_settings(&settings).map_err(|error| error.to_string())?;
-        apply_side_effects(&settings, sync_dock_appearance.unwrap_or(false))?;
+        apply_side_effects(&settings, sync_dock)?;
         Ok(current_state_with(settings))
     })
     .await

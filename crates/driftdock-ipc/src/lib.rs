@@ -22,7 +22,21 @@ use windows::Win32::System::Memory::{
 use windows::core::w;
 
 pub const BRIDGE_MAGIC: u32 = 0x4452_4654; // "DRFT"
-pub const BRIDGE_VERSION: u32 = 1;
+pub const BRIDGE_VERSION: u32 = 2;
+
+/// Compact weather codes streamed over IPC from `apps/dock` to `apps/fx` for Live Weather Sync.
+pub const WEATHER_NONE: u8 = 0;
+pub const WEATHER_CLEAR: u8 = 1;
+pub const WEATHER_CLOUDY: u8 = 2;
+pub const WEATHER_RAIN: u8 = 3;
+pub const WEATHER_SNOW: u8 = 4;
+pub const WEATHER_STORM: u8 = 5;
+
+/// Seasonal palette indices shared by top garland / night-sky shaders.
+pub const PALETTE_WINTER: u8 = 0;
+pub const PALETTE_AUTUMN: u8 = 1;
+pub const PALETTE_SPRING: u8 = 2;
+pub const PALETTE_SUMMER: u8 = 3;
 
 /// Which falling atmospheric particle engine is active.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -42,6 +56,9 @@ pub enum ParticleMode {
 pub enum MascotKind {
     #[default]
     Santa,
+    Fox,
+    Cat,
+    Frog,
     None,
 }
 
@@ -116,9 +133,9 @@ impl SeasonPreset {
             settle_ground: true,
             melt_snow: true,
             adaptive_fps: true,
-            mascot: MascotKind::None,
+            mascot: MascotKind::Fox,
             interactive_snowballs: false,
-            garland: false,
+            garland: true,
             aurora: false,
             countdown: false,
             winter_cursors: false,
@@ -139,9 +156,9 @@ impl SeasonPreset {
             settle_ground: true,
             melt_snow: true,
             adaptive_fps: true,
-            mascot: MascotKind::None,
+            mascot: MascotKind::Cat,
             interactive_snowballs: false,
-            garland: false,
+            garland: true,
             aurora: false,
             countdown: false,
             winter_cursors: false,
@@ -162,10 +179,10 @@ impl SeasonPreset {
             settle_ground: false,
             melt_snow: true,
             adaptive_fps: true,
-            mascot: MascotKind::None,
+            mascot: MascotKind::Frog,
             interactive_snowballs: false,
             garland: false,
-            aurora: false,
+            aurora: true,
             countdown: false,
             winter_cursors: false,
         }
@@ -286,6 +303,12 @@ pub struct DriftDockSettings {
     pub autopilot: AutopilotConfig,
     /// Optional explicit UI language override ("auto", "uk", "en", "pl", "ru", "de").
     pub language: String,
+    /// Automatically choose Winter / Spring / Summer / Autumn by calendar month.
+    pub auto_season: bool,
+    /// Synchronize active falling particles with real-world weather from the Dock's weather module.
+    pub weather_sync: bool,
+    /// Register global Win32 hotkey (`Ctrl+Alt+P`) to pause/resume atmospheric overlay.
+    pub pause_hotkey_enabled: bool,
 }
 
 impl Default for DriftDockSettings {
@@ -297,7 +320,63 @@ impl Default for DriftDockSettings {
             active: SeasonPreset::winter(),
             autopilot: AutopilotConfig::default(),
             language: "auto".into(),
+            auto_season: false,
+            weather_sync: false,
+            pause_hotkey_enabled: true,
         }
+    }
+}
+
+/// Maps calendar month (`1..=12`) to the built-in seasonal preset id.
+#[must_use]
+pub const fn calendar_season_id(month: u32) -> &'static str {
+    match month {
+        3..=5 => "spring",
+        6..=8 => "summer",
+        9..=11 => "autumn",
+        _ => "winter",
+    }
+}
+
+/// Returns the built-in season id matching the current local Windows calendar month.
+#[must_use]
+pub fn current_calendar_season_id() -> &'static str {
+    #[cfg(windows)]
+    {
+        use windows::Win32::System::SystemInformation::GetLocalTime;
+        let st = unsafe { GetLocalTime() };
+        calendar_season_id(u32::from(st.wMonth))
+    }
+    #[cfg(not(windows))]
+    {
+        "winter"
+    }
+}
+
+/// Maps season id + particle mode to a compact shader palette index (`PALETTE_*`).
+#[must_use]
+pub fn season_palette_index(season_id: &str, mode: ParticleMode) -> u8 {
+    match season_id.trim().to_ascii_lowercase().as_str() {
+        "autumn" => PALETTE_AUTUMN,
+        "spring" => PALETTE_SPRING,
+        "summer" => PALETTE_SUMMER,
+        "winter" => PALETTE_WINTER,
+        _ => match mode {
+            ParticleMode::Autumn => PALETTE_AUTUMN,
+            ParticleMode::Blossom => PALETTE_SPRING,
+            ParticleMode::Rain => PALETTE_SUMMER,
+            ParticleMode::Snow | ParticleMode::None => PALETTE_WINTER,
+        },
+    }
+}
+
+/// Resolves effective particle mode when Live Weather Sync is enabled.
+#[must_use]
+pub const fn weather_override_mode(condition: u8, fallback: ParticleMode) -> ParticleMode {
+    match condition {
+        WEATHER_SNOW => ParticleMode::Snow,
+        WEATHER_RAIN | WEATHER_STORM => ParticleMode::Rain,
+        _ => fallback,
     }
 }
 
@@ -436,7 +515,10 @@ pub struct BridgeSnapshot {
     pub dock_visible: u8,
     pub menubar_visible: u8,
     pub request_quit: u8,
-    pub _pad: u8,
+    pub weather_condition: u8,
+    pub weather_is_night: u8,
+    pub season_palette: u8,
+    pub _pad: [u8; 2],
 }
 
 pub const BRIDGE_FLAG_DOCK_EXPANDED: u32 = 1 << 0;
@@ -575,6 +657,17 @@ mod tests {
         assert_eq!(SeasonPreset::builtin_by_id("spring").map(|p| p.particle_mode), Some(ParticleMode::Blossom));
         assert_eq!(SeasonPreset::builtin_by_id("summer").map(|p| p.particle_mode), Some(ParticleMode::Rain));
         assert_eq!(SeasonPreset::builtin_by_id("off").map(|p| p.particle_mode), Some(ParticleMode::None));
+        assert_eq!(SeasonPreset::winter().mascot, MascotKind::Santa);
+        assert_eq!(SeasonPreset::autumn().mascot, MascotKind::Fox);
+        assert_eq!(SeasonPreset::spring().mascot, MascotKind::Cat);
+        assert_eq!(SeasonPreset::summer().mascot, MascotKind::Frog);
+        assert_eq!(calendar_season_id(12), "winter");
+        assert_eq!(calendar_season_id(4), "spring");
+        assert_eq!(calendar_season_id(7), "summer");
+        assert_eq!(calendar_season_id(10), "autumn");
+        assert_eq!(weather_override_mode(WEATHER_SNOW, ParticleMode::Autumn), ParticleMode::Snow);
+        assert_eq!(weather_override_mode(WEATHER_RAIN, ParticleMode::Snow), ParticleMode::Rain);
+        assert_eq!(weather_override_mode(WEATHER_CLEAR, ParticleMode::Blossom), ParticleMode::Blossom);
     }
 
     #[test]

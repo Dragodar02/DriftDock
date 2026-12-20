@@ -16,10 +16,12 @@ mod prefs;
 mod render;
 mod santa;
 mod screen;
+mod seasonal_mascot;
 mod snow;
 mod store;
 mod tracker;
 mod update;
+#[cfg_attr(not(feature = "depth-ai"), allow(dead_code))]
 mod wallpaper;
 mod welcome;
 

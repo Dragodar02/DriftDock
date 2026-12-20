@@ -14,7 +14,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::{HSTRING, PCWSTR, Result, w};
 
-use driftdock_ipc::{BridgeReader, DriftDockSettings, ParticleMode};
+use driftdock_ipc::{BridgeReader, DriftDockSettings, ParticleMode, WEATHER_NONE, weather_override_mode};
 use snowhush_core::geometry::V2;
 use snowhush_core::halloween::Choice;
 use snowhush_core::modes::Picked;
@@ -100,6 +100,8 @@ pub enum Command {
         picked: Picked,
         calm: bool,
     },
+    /// Toggles manual pause via the safe global Win32 hotkey (`Ctrl+Alt+P`).
+    ToggleManualPause,
     Quit,
 }
 
@@ -120,15 +122,27 @@ pub fn run(commands: Receiver<Command>, links: Links, settings: Settings) {
     }
 }
 
-fn apply_driftdock_preset_to_settings(dd: &DriftDockSettings, settings: &mut Settings) {
+fn apply_driftdock_preset_to_settings(dd: &DriftDockSettings, weather_condition: u8, settings: &mut Settings) {
     let p = &dd.active;
-    settings.intensity = if !dd.fx_enabled || p.particle_mode == ParticleMode::None { 0 } else { p.intensity.min(100) };
+    let effective_mode = if dd.weather_sync && weather_condition != WEATHER_NONE {
+        weather_override_mode(weather_condition, p.particle_mode)
+    } else {
+        p.particle_mode
+    };
+    let effective_intensity = if !dd.fx_enabled || effective_mode == ParticleMode::None {
+        0
+    } else if dd.weather_sync && effective_mode != p.particle_mode {
+        p.intensity.clamp(35, 100)
+    } else {
+        p.intensity.min(100)
+    };
+    settings.intensity = effective_intensity;
     settings.ground = p.settle_ground;
     settings.melt = p.melt_snow;
     settings.snow_on_windows = p.snow_on_windows;
     settings.max_performance = !p.adaptive_fps;
     settings.picked.mixed = false;
-    settings.picked.mode = match p.particle_mode {
+    settings.picked.mode = match effective_mode {
         ParticleMode::Snow | ParticleMode::None => Mode::Snow,
         ParticleMode::Autumn => Mode::Autumn,
         ParticleMode::Blossom => Mode::Blossom,
@@ -141,10 +155,12 @@ fn run_loop(commands: &Receiver<Command>, links: &Links, mut settings: Settings)
     let mut dd_settings = driftdock_ipc::load_settings();
     let dd_path = driftdock_ipc::settings_path();
     let mut dd_mtime = std::fs::metadata(&dd_path).and_then(|m| m.modified()).ok();
-    apply_driftdock_preset_to_settings(&dd_settings, &mut settings);
+    apply_driftdock_preset_to_settings(&dd_settings, WEATHER_NONE, &mut settings);
     let mut autopilot = Autopilot::new(dd_settings.autopilot.clone());
     let mut bridge_ctl = BridgeReader::open();
     let mut last_running = dd_settings.fx_enabled;
+    let mut manual_paused = false;
+    let mut last_weather_cond: u8 = WEATHER_NONE;
 
     let mut gpu = Gpu::new()?;
     log!("adapter: {}", gpu.adapter);
@@ -157,7 +173,7 @@ fn run_loop(commands: &Receiver<Command>, links: &Links, mut settings: Settings)
     // The snow of displays whose overlay the device was lost in the middle of making, kept for the next device.
     let mut stranded: HashMap<String, SnowSimulation> = HashMap::new();
     let mut screens = sync_screens(&gpu, &settings, &full_screen, Vec::new(), &mut stranded, layer, false);
-    let initial_fx = FxFeatures::from(&dd_settings.active);
+    let initial_fx = FxFeatures::from_preset(&dd_settings.active, dd_settings.weather_sync);
     for screen in &mut screens {
         screen.fx_features = initial_fx;
     }
@@ -209,6 +225,22 @@ fn run_loop(commands: &Receiver<Command>, links: &Links, mut settings: Settings)
         screens.iter().filter(|screen| screen.under_taskbar()).for_each(Screen::raise);
         while let Ok(command) = commands.try_recv() {
             match command {
+                Command::ToggleManualPause => {
+                    manual_paused = !manual_paused;
+                    log!("hotkey (Ctrl+Alt+P): {}", if manual_paused { "PAUSED" } else { "RESUMED" });
+                    let now = Clock::now();
+                    let running_now = active && dd_settings.fx_enabled && !autopilot.is_paused() && !manual_paused;
+                    if running_now != last_running {
+                        last_running = running_now;
+                        for screen in &mut screens {
+                            screen.set_covered(&gpu, !running_now);
+                            if running_now {
+                                screen.resume();
+                                screen.wake(now);
+                            }
+                        }
+                    }
+                }
                 Command::Quit => return Ok(()),
                 Command::Intensity(intensity) => {
                     settings.intensity = (intensity * 100.0).round() as u32;
@@ -423,15 +455,30 @@ fn run_loop(commands: &Receiver<Command>, links: &Links, mut settings: Settings)
                 log!("DriftDock dock requested clean exit");
                 return Ok(());
             }
+            let cur_weather = bridge_snap.map_or(WEATHER_NONE, |b| b.weather_condition);
+            let weather_changed = dd_settings.weather_sync && cur_weather != last_weather_cond;
             let cur_mtime = std::fs::metadata(&dd_path).and_then(|m| m.modified()).ok();
             let rev_bumped = bridge_snap.is_some_and(|b| b.settings_rev > dd_settings.revision);
-            if cur_mtime != dd_mtime || rev_bumped {
+            if cur_mtime != dd_mtime || rev_bumped || weather_changed {
                 dd_mtime = cur_mtime;
+                last_weather_cond = cur_weather;
                 let fresh = driftdock_ipc::load_settings();
-                let mode_changed = fresh.active.particle_mode != dd_settings.active.particle_mode;
+                let prev_mode = settings.picked.mode;
+                let hotkey_changed = fresh.pause_hotkey_enabled != dd_settings.pause_hotkey_enabled;
                 dd_settings = fresh;
-                apply_driftdock_preset_to_settings(&dd_settings, &mut settings);
-                let fx = FxFeatures::from(&dd_settings.active);
+                apply_driftdock_preset_to_settings(&dd_settings, cur_weather, &mut settings);
+                let mode_changed = settings.picked.mode != prev_mode;
+                if hotkey_changed {
+                    unsafe {
+                        let _ = PostMessageW(
+                            Some(HWND(links.controller as _)),
+                            crate::app::WM_SYNC_HOTKEY,
+                            WPARAM(usize::from(dd_settings.pause_hotkey_enabled)),
+                            LPARAM(0),
+                        );
+                    }
+                }
+                let fx = FxFeatures::from_preset(&dd_settings.active, dd_settings.weather_sync);
                 let modes = settings.picked.modes();
                 let dir = screens.first().map_or(-1.0, |s| s.simulation.breeze_direction());
                 let intensity = settings.intensity as f32 / 100.0;
@@ -448,12 +495,20 @@ fn run_loop(commands: &Receiver<Command>, links: &Links, mut settings: Settings)
                     screen.wake(now);
                 }
                 autopilot.update_config(dd_settings.autopilot.clone());
-                log!("season reloaded: {} (fx_enabled={}, mode={:?})", dd_settings.active_season, dd_settings.fx_enabled, dd_settings.active.particle_mode);
+                log!(
+                    "season synced: {} (fx_enabled={}, mode={:?}, mascot={:?}, weather_sync={}, weather={})",
+                    dd_settings.active_season,
+                    dd_settings.fx_enabled,
+                    settings.picked.mode,
+                    dd_settings.active.mascot,
+                    dd_settings.weather_sync,
+                    cur_weather
+                );
             }
             if let Some((paused, reason)) = autopilot.poll() {
                 log!("autopilot: {} ({reason})", if paused { "PAUSED" } else { "RESUMED" });
             }
-            let running_now = active && dd_settings.fx_enabled && !autopilot.is_paused();
+            let running_now = active && dd_settings.fx_enabled && !autopilot.is_paused() && !manual_paused;
             if running_now != last_running {
                 last_running = running_now;
                 if running_now {
@@ -673,7 +728,7 @@ fn run_loop(commands: &Receiver<Command>, links: &Links, mut settings: Settings)
             for screen in &mut screens {
                 screen.tick_picture(&gpu, settings.wallpaper, fighting, &mut room, hint, seconds);
                 for hit in screen.take_hits() {
-                    snowhush_net::play::throw(&hit);
+                    fight::throw_at(&hit);
                 }
             }
             for point in clicks::take() {

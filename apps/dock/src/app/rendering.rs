@@ -923,6 +923,7 @@ impl App {
         let menubar_rect = self.menubar.as_ref().and_then(crate::menubar::MenuBar::window_rect);
         let hover_x_px = rest_rect.map_or(0.0, |r| r.left as f32 + self.cursor);
         let max_lift = (self.config.magnified_size.saturating_sub(self.config.icon_size) as f32 * 0.55).clamp(18.0, 32.0);
+        let (weather_cond, weather_night) = self.live_weather_for_bridge();
         self.drift.publish_frame(
             rest_rect,
             menubar_rect,
@@ -931,6 +932,8 @@ impl App {
             max_lift,
             self.hovering,
             dock_visible,
+            weather_cond,
+            weather_night,
         );
         Ok(())
     }

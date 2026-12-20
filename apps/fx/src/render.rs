@@ -32,7 +32,9 @@ use snowhush_core::simulation::{BOUGH_SEGMENTS, COLUMN_WIDTH, PumpkinSprite, Sno
 use crate::halloween::{self, SIGN_SCALE};
 use crate::log;
 use crate::new_year;
+use driftdock_ipc::MascotKind;
 use crate::santa::{self, SpriteDraw};
+use crate::seasonal_mascot;
 
 mod picture;
 
@@ -232,6 +234,9 @@ pub struct Gpu {
     sleigh_atlas: ID3D11ShaderResourceView,
     speech_atlas: ID3D11ShaderResourceView,
     countdown_atlas: ID3D11ShaderResourceView,
+    fox_atlas: ID3D11ShaderResourceView,
+    cat_atlas: ID3D11ShaderResourceView,
+    frog_atlas: ID3D11ShaderResourceView,
     pub adapter: String,
 }
 
@@ -449,6 +454,27 @@ impl Gpu {
             device.CreateTexture2D(&cd_desc, Some(&cd_data), Some(&mut cd_tex))?;
             device.CreateShaderResourceView(&cd_tex.ok_or_else(Error::empty)?, None, Some(&mut countdown_atlas))?;
 
+            let seasonal_desc = D3D11_TEXTURE2D_DESC {
+                Width: seasonal_mascot::SEASONAL_ATLAS_W,
+                Height: seasonal_mascot::SEASONAL_ATLAS_H,
+                ..santa_desc
+            };
+            let upload_seasonal = |bytes: &[u8]| -> Result<ID3D11ShaderResourceView> {
+                let data = D3D11_SUBRESOURCE_DATA {
+                    pSysMem: bytes.as_ptr().cast(),
+                    SysMemPitch: seasonal_mascot::SEASONAL_ATLAS_W * 4,
+                    SysMemSlicePitch: 0,
+                };
+                let mut tex = None;
+                let mut srv = None;
+                device.CreateTexture2D(&seasonal_desc, Some(&data), Some(&mut tex))?;
+                device.CreateShaderResourceView(&tex.ok_or_else(Error::empty)?, None, Some(&mut srv))?;
+                srv.ok_or_else(Error::empty)
+            };
+            let fox_atlas = upload_seasonal(seasonal_mascot::FOX_ATLAS_RGBA)?;
+            let cat_atlas = upload_seasonal(seasonal_mascot::CAT_ATLAS_RGBA)?;
+            let frog_atlas = upload_seasonal(seasonal_mascot::FROG_ATLAS_RGBA)?;
+
             let uniforms = dynamic_buffer(&device, size_of::<Uniforms>(), D3D11_BIND_CONSTANT_BUFFER)?;
             let placement = dynamic_buffer(&device, size_of::<Placement>(), D3D11_BIND_CONSTANT_BUFFER)?;
             let pumpkin = dynamic_buffer(&device, size_of::<PumpkinPlacement>(), D3D11_BIND_CONSTANT_BUFFER)?;
@@ -503,6 +529,9 @@ impl Gpu {
                 sleigh_atlas: sleigh_atlas.ok_or_else(Error::empty)?,
                 speech_atlas: speech_atlas.ok_or_else(Error::empty)?,
                 countdown_atlas: countdown_atlas.ok_or_else(Error::empty)?,
+                fox_atlas,
+                cat_atlas,
+                frog_atlas,
                 adapter: String::from_utf16_lossy(&description.Description[..name_length]),
             })
         }
@@ -797,8 +826,10 @@ impl Surface {
         footprints: &[[f32; 4]],
         garland_y: Option<f32>,
         aurora_alpha: f32,
+        season_palette: u8,
         countdown: Option<(&[i8], f32)>,
         santa_draw: Option<SpriteDraw>,
+        seasonal_draw: Option<(MascotKind, SpriteDraw)>,
         scene_draw: Option<SpriteDraw>,
         buddy_draw: Option<SpriteDraw>,
         prop_draw: Option<SpriteDraw>,
@@ -975,9 +1006,9 @@ impl Surface {
                 }
             }
             if aurora_alpha > 0.001
-                && garland_y.is_some()
+                && (garland_y.is_some() || season_palette >= 3)
             {
-                // Whisper-soft nighttime Aurora veil drifting behind the top garland (auto-hides in fullscreen)
+                // Whisper-soft nighttime Aurora veil (or summer evening fireflies when palette == 3)
                 let h = 150.0_f32;
                 let w = simulation.width();
                 gpu.write(&gpu.uniforms, &uniforms)?;
@@ -989,13 +1020,13 @@ impl Surface {
                     size: [w, h],
                     angle: 0.0,
                     ground: 0.0,
-                    padding: [aurora_alpha, 1.0],
+                    padding: [aurora_alpha, season_palette as f32],
                 };
                 gpu.write(&gpu.placement, &placement)?;
                 context.Draw(4, 0);
             }
             if let Some(gy) = garland_y {
-                // Delicate warm fairy-light garland draping smoothly under MuelleMenuBar!
+                // Delicate seasonal fairy-light garland draping smoothly under MuelleMenuBar!
                 let strip_h = 34.0_f32;
                 let w = simulation.width();
                 gpu.write(&gpu.uniforms, &uniforms)?;
@@ -1007,7 +1038,7 @@ impl Surface {
                     size: [w, strip_h],
                     angle: 0.0,
                     ground: 0.0,
-                    padding: [0.0, 1.0],
+                    padding: [season_palette as f32, 1.0],
                 };
                 gpu.write(&gpu.placement, &placement)?;
                 context.Draw(4, 0);
@@ -1049,6 +1080,7 @@ impl Surface {
             }
             if sleigh_draw.is_some()
                 || santa_draw.is_some()
+                || seasonal_draw.is_some()
                 || scene_draw.is_some()
                 || buddy_draw.is_some()
                 || prop_draw.is_some()
@@ -1093,6 +1125,21 @@ impl Surface {
                     let placement = Placement { anchor: [s.x, s.y], size: [s.width, s.height], angle: s.angle, ground: 0.0, padding: span };
                     gpu.write(&gpu.placement, &placement)?;
                     context.PSSetShaderResources(1, Some(&[Some(gpu.santa_atlas.clone())]));
+                    context.Draw(4, 0);
+                }
+                if let Some((kind, s)) = seasonal_draw {
+                    let atlas = match kind {
+                        MascotKind::Fox => &gpu.fox_atlas,
+                        MascotKind::Cat => &gpu.cat_atlas,
+                        MascotKind::Frog => &gpu.frog_atlas,
+                        _ => &gpu.santa_atlas,
+                    };
+                    let u0 = s.frame as f32 / seasonal_mascot::SEASONAL_FRAME_COUNT as f32;
+                    let u1 = (s.frame + 1) as f32 / seasonal_mascot::SEASONAL_FRAME_COUNT as f32;
+                    let span = if s.flip_x { [u1, u0] } else { [u0, u1] };
+                    let placement = Placement { anchor: [s.x, s.y], size: [s.width, s.height], angle: s.angle, ground: 0.0, padding: span };
+                    gpu.write(&gpu.placement, &placement)?;
+                    context.PSSetShaderResources(1, Some(&[Some(atlas.clone())]));
                     context.Draw(4, 0);
                 }
                 if let Some(sc) = scene_draw {

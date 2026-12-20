@@ -3,6 +3,7 @@ import {
   type Appearance,
   type AutopilotConfig,
   type DriftDockSettings,
+  type MascotKind,
   type ParticleMode,
   type SeasonPreset,
   type SeasonsState,
@@ -321,6 +322,14 @@ export function SeasonsSection({ t, onDockConfigSynced }: SeasonsSectionProps) {
     { value: "none", label: t.seasonsModeNone },
   ];
 
+  const mascotOptions: readonly { value: MascotKind; label: string }[] = [
+    { value: "santa", label: t.seasonsMascotSanta },
+    { value: "fox", label: t.seasonsMascotFox },
+    { value: "cat", label: t.seasonsMascotCat },
+    { value: "frog", label: t.seasonsMascotFrog },
+    { value: "none", label: t.seasonsMascotNone },
+  ];
+
   const materialOptions: readonly { value: Appearance; label: string }[] = [
     { value: "liquidGlass", label: t.themeLiquidGlass },
     { value: "frosted", label: t.themeFrosted },
@@ -359,6 +368,36 @@ export function SeasonsSection({ t, onDockConfigSynced }: SeasonsSectionProps) {
             );
           })}
         </div>
+
+        <Row label={t.seasonsAutoSeason} hint={t.seasonsAutoSeasonHint}>
+          <Toggle
+            label={t.seasonsAutoSeason}
+            checked={settings.autoSeason}
+            onChange={(autoSeason) =>
+              updateSettings((cur) => ({ ...cur, autoSeason }), autoSeason, true)
+            }
+          />
+        </Row>
+
+        <Row label={t.seasonsWeatherSync} hint={t.seasonsWeatherSyncHint}>
+          <Toggle
+            label={t.seasonsWeatherSync}
+            checked={settings.weatherSync}
+            onChange={(weatherSync) =>
+              updateSettings((cur) => ({ ...cur, weatherSync }), false, true)
+            }
+          />
+        </Row>
+
+        <Row label={t.seasonsPauseHotkey} hint={t.seasonsPauseHotkeyHint}>
+          <Toggle
+            label={t.seasonsPauseHotkey}
+            checked={settings.pauseHotkeyEnabled}
+            onChange={(pauseHotkeyEnabled) =>
+              updateSettings((cur) => ({ ...cur, pauseHotkeyEnabled }), false, true)
+            }
+          />
+        </Row>
 
         <Row label={t.seasonsCustomPresets} hint={customPresets.length === 0 ? t.seasonsCustomEmpty : undefined} stacked>
           {customPresets.length > 0 ? (
@@ -462,16 +501,17 @@ export function SeasonsSection({ t, onDockConfigSynced }: SeasonsSectionProps) {
       </Card>
 
       <Card title={t.seasonsGroupAtmosphere}>
-        <Row label={t.seasonsMascot} hint={t.seasonsMascotHint}>
-          <Toggle
-            label={t.seasonsMascot}
-            checked={active.mascot === "santa"}
-            onChange={(on) =>
+        <Row label={t.seasonsMascotSelect} hint={t.seasonsMascotSelectHint}>
+          <Select<MascotKind>
+            label={t.seasonsMascotSelect}
+            value={active.mascot}
+            options={mascotOptions}
+            onChange={(mascot) =>
               updateSettings(
                 (cur) => ({
                   ...cur,
-                  fxEnabled: cur.fxEnabled || on,
-                  active: { ...cur.active, mascot: on ? "santa" : "none" },
+                  fxEnabled: cur.fxEnabled || mascot !== "none",
+                  active: { ...cur.active, mascot },
                 }),
                 false,
                 true,

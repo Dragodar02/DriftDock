@@ -10,10 +10,10 @@
   "settleGround": false,
   "meltSnow": true,
   "adaptiveFps": true,
-  "mascot": "none",
+  "mascot": "frog",
   "interactiveSnowballs": false,
   "garland": false,
-  "aurora": false,
+  "aurora": true,
   "countdown": false,
   "winterCursors": false
 }

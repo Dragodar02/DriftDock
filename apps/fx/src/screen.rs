@@ -25,7 +25,10 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_CONTROL, 
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{BOOL, Error, PCWSTR, Result, w};
 
-use driftdock_ipc::{BridgeReader, BridgeSnapshot, MascotKind, SeasonPreset};
+use driftdock_ipc::{
+    BridgeReader, BridgeSnapshot, MascotKind, PALETTE_SUMMER, SeasonPreset, WEATHER_CLEAR, season_palette_index,
+};
+use crate::seasonal_mascot::SeasonalMascot;
 use snowhush_core::geometry::V2;
 use snowhush_core::halloween::moonlit;
 use snowhush_core::simulation::{Pace, SnowSimulation, WindowId, WindowSurface};
@@ -225,28 +228,47 @@ impl Drop for Overlay {
 /// Live seasonal feature flags synced from DriftDock Settings (`settings.json`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FxFeatures {
-    pub mascot: bool,
+    pub mascot: MascotKind,
     pub interactive_snowballs: bool,
     pub garland: bool,
     pub aurora: bool,
     pub countdown: bool,
+    pub season_palette: u8,
+    pub weather_sync: bool,
 }
 
 impl Default for FxFeatures {
     fn default() -> Self {
-        Self { mascot: true, interactive_snowballs: true, garland: true, aurora: true, countdown: true }
+        Self {
+            mascot: MascotKind::Santa,
+            interactive_snowballs: true,
+            garland: true,
+            aurora: true,
+            countdown: true,
+            season_palette: 0,
+            weather_sync: false,
+        }
+    }
+}
+
+impl FxFeatures {
+    #[must_use]
+    pub fn from_preset(p: &SeasonPreset, weather_sync: bool) -> Self {
+        Self {
+            mascot: p.mascot,
+            interactive_snowballs: p.interactive_snowballs,
+            garland: p.garland,
+            aurora: p.aurora,
+            countdown: p.countdown,
+            season_palette: season_palette_index(&p.id, p.particle_mode),
+            weather_sync,
+        }
     }
 }
 
 impl From<&SeasonPreset> for FxFeatures {
     fn from(p: &SeasonPreset) -> Self {
-        Self {
-            mascot: p.mascot == MascotKind::Santa,
-            interactive_snowballs: p.interactive_snowballs,
-            garland: p.garland,
-            aurora: p.aurora,
-            countdown: p.countdown,
-        }
+        Self::from_preset(p, false)
     }
 }
 
@@ -281,6 +303,7 @@ pub struct Screen {
     dock_hover_x: f32,
     dock_hover_amount: f32,
     santa: Option<Santa>,
+    seasonal_mascot: SeasonalMascot,
     santa_footprints: Vec<[f32; 4]>,
     prev_left_down: bool,
     pub fx_features: FxFeatures,
@@ -347,6 +370,7 @@ impl Screen {
                 let seed = SystemTime::now().duration_since(UNIX_EPOCH).map_or(1337, |d| d.as_nanos() as u64);
                 Santa::new(seed)
             }),
+            seasonal_mascot: SeasonalMascot::new(SystemTime::now().duration_since(UNIX_EPOCH).map_or(777, |d| d.as_nanos() as u64)),
             santa_footprints: Vec::new(),
             prev_left_down: false,
             fx_features: FxFeatures::default(),
@@ -397,6 +421,7 @@ impl Screen {
         let mut dock_animating = false;
         let mut santa_lively = false;
         let mut santa_draw = None;
+        let mut seasonal_draw = None;
         let mut scene_draw = None;
         let mut buddy_draw = None;
         let mut prop_draw = None;
@@ -473,13 +498,17 @@ impl Screen {
         let mut pending_steps: Vec<(f32, f32)> = Vec::new();
         let local_time = unsafe { GetLocalTime() };
         let local_hour = local_time.wHour as u32;
-        let santa_input = if self.santa.is_some() && self.fx_features.mascot && self.fx_features.interactive_snowballs {
+        let mascot_active = self.fx_features.mascot != MascotKind::None;
+        let santa_input = if self.santa.is_some()
+            && mascot_active
+            && (self.fx_features.interactive_snowballs || self.fx_features.mascot != MascotKind::Santa)
+        {
             self.poll_santa_input(cursor, dock_zone)
         } else {
             SantaInput::default()
         };
         let santa_burst = santa_input.left_clicked || santa_input.throw_snowball;
-        if self.fx_features.mascot
+        if self.fx_features.mascot == MascotKind::Santa
             && let Some(santa) = &mut self.santa
         {
             let music_playing = MUSIC_PLAYING.load(Ordering::Relaxed);
@@ -527,6 +556,26 @@ impl Screen {
             for &(sx, meta) in out.events.steps() {
                 pending_steps.push((sx, 0.0));
                 pending_meta.push(meta);
+            }
+        } else if self.santa.is_some()
+            && matches!(self.fx_features.mascot, MascotKind::Fox | MascotKind::Cat | MascotKind::Frog)
+        {
+            let music_playing = MUSIC_PLAYING.load(Ordering::Relaxed);
+            let out = self.seasonal_mascot.step(
+                self.fx_features.mascot,
+                dt,
+                dock_zone,
+                dock_hover,
+                Some((cursor.x, cursor.y)),
+                music_playing,
+                santa_input,
+            );
+            seasonal_draw = out.draw;
+            santa_lively = out.lively;
+            changed |= out.dirty;
+            if let Some((fx, fy)) = out.firework {
+                self.simulation.emit_santa_firework(fx, fy);
+                changed = true;
             }
         }
         if self.muelle_dock.is_some() {
@@ -602,8 +651,16 @@ impl Screen {
         } else {
             None
         };
-        // Subtle nighttime Aurora veil (22:00..06:00), ~13% max opacity, auto-hidden when menu bar hides
-        let aurora_alpha = if self.fx_features.aurora && garland_y.is_some() && (local_hour >= 22 || local_hour < 6) {
+        let season_palette = self.fx_features.season_palette;
+        let weather_clear_night = self.fx_features.weather_sync
+            && bridge_snap.is_some_and(|b| b.weather_condition == WEATHER_CLEAR && b.weather_is_night != 0);
+        // Nighttime Aurora (22:00..06:00 or clear night via Weather Sync) or Summer evening fireflies (20:00..05:00)
+        let aurora_alpha = if season_palette == PALETTE_SUMMER && self.fx_features.aurora && (local_hour >= 20 || local_hour < 5) {
+            0.18
+        } else if (self.fx_features.aurora || weather_clear_night)
+            && garland_y.is_some()
+            && (local_hour >= 22 || local_hour < 6 || weather_clear_night)
+        {
             0.13
         } else {
             0.0
@@ -637,8 +694,10 @@ impl Screen {
             &self.santa_footprints,
             garland_y,
             aurora_alpha,
+            season_palette,
             countdown,
             santa_draw,
+            seasonal_draw,
             scene_draw,
             buddy_draw,
             prop_draw,

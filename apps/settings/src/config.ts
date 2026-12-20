@@ -437,7 +437,7 @@ export const initialSection = () => invoke<string | null>("initial_section");
 // ============================================================================
 
 export type ParticleMode = "snow" | "autumn" | "blossom" | "rain" | "none";
-export type MascotKind = "santa" | "none";
+export type MascotKind = "santa" | "fox" | "cat" | "frog" | "none";
 
 export interface SeasonPreset {
   id: string;
@@ -475,6 +475,9 @@ export interface DriftDockSettings {
   active: SeasonPreset;
   autopilot: AutopilotConfig;
   language: string;
+  autoSeason: boolean;
+  weatherSync: boolean;
+  pauseHotkeyEnabled: boolean;
 }
 
 export interface SeasonsState {

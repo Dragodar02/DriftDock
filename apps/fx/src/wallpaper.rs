@@ -172,6 +172,7 @@ fn folder() -> Option<PathBuf> {
 
 /// The other run's side of `read_apart`: reads the wallpaper the arguments name and keeps what it found. Returns the
 /// exit code: 1 when the picture couldn't be opened, 4 when nothing was found.
+#[cfg(feature = "depth-ai")]
 pub fn read_for_another_run(arguments: &[String]) -> i32 {
     let [path, placement, fill, width, height, column_width, out] = arguments else { return 2 };
     let Some(placement) = Placement::from_name(placement) else { return 2 };
@@ -191,6 +192,11 @@ pub fn read_for_another_run(arguments: &[String]) -> i32 {
         return 1;
     }
     0
+}
+
+#[cfg(not(feature = "depth-ai"))]
+pub fn read_for_another_run(_arguments: &[String]) -> i32 {
+    4
 }
 
 /// Paints the wallpaper on the display `bounds` as Windows does into `file`, a bitmap; whether it painted a picture.

@@ -2,27 +2,29 @@
 
 All notable changes to **DriftDock** are documented in this file.
 
+## [1.1.0] — Seasons Alive, Live Weather Sync & Slim Engine
+
+### Added
+- **4 Seasonal Pixel-Art Mascots:** Every built-in season now ships with its own interactive pixel-art dock mascot that walks along the Dock, jumps over icon magnification waves, dances to music, and reacts to clicks, double-click fireworks, and cursor petting:
+  - ❄️ **Winter:** Santa Claus (snowball fight, sleigh flights, cozy scenes, snowman buddy)
+  - 🍂 **Autumn:** Ginger Fox (`fox_atlas.bin`)
+  - 🌸 **Spring:** Sakura Cat (`cat_atlas.bin`)
+  - 🌧️ **Summer:** Umbrella Frog (`frog_atlas.bin`)
+- **Seasonal Top Decor & Night Sky:** Top menu-bar garland now shifts palette per season (Winter glass-gold, Autumn warm amber/maple lanterns, Spring sakura blossom lights, Summer glowing lanterns), and Summer unlocks drifting golden **evening fireflies** after 20:00.
+- **Live Weather Sync:** Streams real-world weather conditions from the Dock's built-in `muelle-weather` module over `Local\DriftDockBridge_v1` (v2) to automatically match falling snow, rain, or clear-night Aurora to the weather outside.
+- **Auto-Season by Calendar:** Optional toggle that automatically selects Winter / Spring / Summer / Autumn based on the current month.
+- **Quick Pause Global Hotkey (`Ctrl+Alt+P`):** Toggleable native Win32 `RegisterHotKey` shortcut to instantly pause or resume atmospheric effects from any window — zero hooks, 100% anti-cheat safe.
+- **Animated Live Demo & CI Status Badge** in `README.md`.
+
+### Changed & Optimized
+- **~80%+ Smaller FX Engine (`driftdock-fx.exe`):** Moved optional AI depth (`snowhush-depth` / `candle`) and P2P multiplayer (`snowhush-net` / `iroh`) crates behind optional Cargo features (`depth-ai`, `multiplayer`), dramatically cutting binary size, release ZIP weight, and compile times.
+- **Clean Repository Hygiene:** Removed unused legacy upstream winget manifests and signing scripts.
+- **Faster GitHub Actions CI:** Added `Swatinem/rust-cache@v2` caching and automated release packaging workflow.
+
 ## [1.0.0] — Initial Public Release
 
 ### Added
-- **Unified Seasonal Dock + Atmosphere Architecture (`DriftDock`)**
-  - Lock-free seqlock Windows shared-memory IPC bridge (`driftdock-ipc`, `Local\DriftDockBridge_v1`) synchronizing exact Dock bounds, hover magnification waves, top Menu Bar geometry, and instant settings hot-reload between `driftdock.exe` and `driftdock-fx.exe`.
-  - Automatic fallback to the native Windows Taskbar (`Shell_TrayWnd`) if `driftdock-fx.exe` is run standalone.
-- **4 Built-in Seasons + Custom JSON Presets**
-  - **Winter** (Snow + interactive Santa mascot + top garland + night Aurora + New Year countdown + Liquid Glass `#7DD3FC` universal icon tint).
-  - **Autumn** (Falling maple/oak leaves + Frosted glass + warm amber `#F59E0B` tint).
-  - **Spring** (Cherry blossoms + Liquid Glass + sakura pink `#F9A8D4` tint).
-  - **Summer** (Light summer rain + Clear glass + sky blue `#38BDF8` tint).
-  - **Off** (Clean Dock only, zero overlay GPU overhead).
-  - Save, apply, export, and import user-authored custom season presets in JSON (`%APPDATA%\DriftDock\seasons\*.json`).
-- **Full Settings GUI (`Seasons & FX` Tab) + 5 Flagship Languages**
-  - Complete native translations in **Українська (`uk`)**, **Polski (`pl`)**, **English (`en`)**, **Русский (`ru`)**, and **Deutsch (`de`)** across the Dock, Search, FX overlay, and Settings GUI (plus automatic Windows language detection).
-  - Visual season selector, particle intensity/behavior controls, mascot & atmosphere toggles, universal Dock glass & icon tint color picker, optional reversible Winter Glass-Gold cursor pack switcher, and custom preset JSON manager.
-- **Built-in Game & 3D Render Auto-Pause (`Autopilot`)**
-  - Automatically pauses atmospheric rendering when DirectX/Vulkan fullscreen apps, games, or 3D/DCC tools (Blender, Maya, Unreal Engine, ZBrush, Substance Painter, Marmoset Toolbag, Premiere Pro, etc.) are running — freeing 100% GPU/VRAM with zero process hooks (anti-cheat safe).
-- **Performance & Interactivity**
-  - Disk-cached DXBC shaders (`~0.20s` warm startup) + instant pre-seeded snowfall.
-  - Adaptive 30↔120 FPS pacing (silky smooth when interacting, low GPU draw while idle).
-  - Interactive Santa mascot: click to jump/dance, double-click for fireworks/sleigh, cursor scratch/petting, and `Alt+Click` / `Ctrl+Click` snowball fight with dodge, splat, and retaliation.
-- **1-Click Windows User Installer & Uninstaller**
-  - Installs to `%LOCALAPPDATA%\Programs\DriftDock` without Admin privileges, registers instant Logon Scheduled Task autostart, and restores backed-up Windows cursors cleanly on uninstall.
+- Unified seasonal Dock + Direct3D 11 atmospheric overlay synchronized over lock-free shared memory (`driftdock-ipc`).
+- 4 built-in seasons (`Winter`, `Autumn`, `Spring`, `Summer`, `Off`) + Custom JSON presets.
+- Full Settings GUI (`Seasons & FX` tab) in 5 flagship languages (`uk`, `pl`, `en`, `ru`, `de`).
+- Built-in Game & 3D Render Auto-Pause (`Autopilot`), DXBC shader cache (`~0.20s`), adaptive 30↔120 FPS, reversible Winter Glass-Gold cursors, and 1-click user installer/uninstaller.

@@ -16,6 +16,9 @@ use windows::Win32::System::RemoteDesktop::{NOTIFY_FOR_THIS_SESSION, WTSRegister
 use windows::Win32::System::SystemServices::GUID_CONSOLE_DISPLAY_STATE;
 use windows::Win32::System::Threading::{CreateEventW, SetEvent};
 use windows::Win32::UI::HiDpi::{GetDpiForSystem, GetSystemMetricsForDpi};
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, RegisterHotKey, UnregisterHotKey,
+};
 use windows::Win32::UI::Shell::{
     NIF_ICON, NIF_INFO, NIF_MESSAGE, NIF_SHOWTIP, NIF_TIP, NIIF_INFO, NIM_ADD, NIM_DELETE, NIM_MODIFY, NIM_SETVERSION, NIN_SELECT,
     NOTIFYICON_VERSION_4, NOTIFYICONDATAW, Shell_NotifyIconW,
@@ -38,6 +41,8 @@ use snowhush_core::wind::{self, Wind};
 
 const CLASS: PCWSTR = w!("SnowhushController");
 const WM_TRAY: u32 = WM_APP + 1;
+pub const WM_SYNC_HOTKEY: u32 = WM_APP + 21;
+const HOTKEY_PAUSE_ID: i32 = 0x4444;
 const NIN_KEYSELECT: u32 = NIN_SELECT | 1;
 /// Intensity from 0 up in steps of 5%: `ID_SNOWFALL` + the step.
 const ID_SNOWFALL: u32 = 100;
@@ -265,6 +270,9 @@ pub fn run(link: Option<String>) -> Result<()> {
         add_tray_icon(window, icon);
         let _ = WTSRegisterSessionNotification(window, NOTIFY_FOR_THIS_SESSION);
         let _ = RegisterPowerSettingNotification(HANDLE(window.0), &GUID_CONSOLE_DISPLAY_STATE, DEVICE_NOTIFY_WINDOW_HANDLE);
+        if driftdock_ipc::load_settings().pause_hotkey_enabled {
+            let _ = RegisterHotKey(Some(window), HOTKEY_PAUSE_ID, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, b'P' as u32);
+        }
         if !settings.welcomed {
             SetTimer(Some(window), TIMER_WELCOME, 1200, None);
         }
@@ -318,7 +326,27 @@ unsafe extern "system" fn procedure(window: HWND, message: u32, wparam: WPARAM, 
             }
             LRESULT(1)
         }
+        WM_HOTKEY if wparam.0 as i32 == HOTKEY_PAUSE_ID => {
+            APP.with_borrow(|app| {
+                if let Some(app) = app {
+                    send(app, Command::ToggleManualPause);
+                }
+            });
+            LRESULT(0)
+        }
+        WM_SYNC_HOTKEY => {
+            unsafe {
+                let _ = UnregisterHotKey(Some(window), HOTKEY_PAUSE_ID);
+                if wparam.0 != 0 {
+                    let _ = RegisterHotKey(Some(window), HOTKEY_PAUSE_ID, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, b'P' as u32);
+                }
+            }
+            LRESULT(0)
+        }
         WM_CLOSE => {
+            unsafe {
+                let _ = UnregisterHotKey(Some(window), HOTKEY_PAUSE_ID);
+            }
             quit(window);
             LRESULT(0)
         }

@@ -134,6 +134,28 @@ impl App {
     pub(super) fn weather_holds_open(&self) -> bool {
         self.weather.hovering || self.weather.popup.is_some()
     }
+
+    /// Compact `(weather_condition, weather_is_night)` snapshot for DriftDock Live Weather Sync.
+    pub(super) fn live_weather_for_bridge(&self) -> (u8, u8) {
+        let Some(cached) = self.weather.service.cached(Instant::now()) else {
+            return (driftdock_ipc::WEATHER_NONE, 0);
+        };
+        let cond = match cached.forecast.current.condition {
+            muelle_weather::Condition::Clear => driftdock_ipc::WEATHER_CLEAR,
+            muelle_weather::Condition::PartlyCloudy
+            | muelle_weather::Condition::Overcast
+            | muelle_weather::Condition::Fog => driftdock_ipc::WEATHER_CLOUDY,
+            muelle_weather::Condition::Drizzle
+            | muelle_weather::Condition::Rain
+            | muelle_weather::Condition::FreezingRain
+            | muelle_weather::Condition::Showers => driftdock_ipc::WEATHER_RAIN,
+            muelle_weather::Condition::Snow => driftdock_ipc::WEATHER_SNOW,
+            muelle_weather::Condition::Thunderstorm => driftdock_ipc::WEATHER_STORM,
+            muelle_weather::Condition::Unknown => driftdock_ipc::WEATHER_NONE,
+        };
+        let is_night = u8::from(cached.forecast.current.is_day == Some(false));
+        (cond, is_night)
+    }
     pub(super) fn weather_locked(&mut self, locked: bool) {
         self.weather.locked = locked;
         self.sync_weather();

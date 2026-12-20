@@ -10,9 +10,9 @@
   "settleGround": true,
   "meltSnow": true,
   "adaptiveFps": true,
-  "mascot": "none",
+  "mascot": "fox",
   "interactiveSnowballs": false,
-  "garland": false,
+  "garland": true,
   "aurora": false,
   "countdown": false,
   "winterCursors": false
