@@ -2,6 +2,12 @@
 
 All notable changes to **DriftDock** are documented in this file.
 
+## [1.2.0] — Adaptive Seasonal Liquid Glass Settings & Screenshot Capture Toggle
+
+### Added
+- **Adaptive Seasonal Liquid Glass Settings UI:** Redesigned Settings window with a live seasonal Liquid Glass hero banner (animated GPU particles, quick FX & Screenshots pills), seasonal aurora ambience across sidebar & content pane matching the active season (Winter cyan, Autumn amber, Spring sakura, Summer sky), glass-sheen cards, and refractive gradient active tabs.
+- **Screenshots & Screen Recording Toggle (`showInScreenshots`):** Live `SetWindowDisplayAffinity` switch in **Seasons & FX** (and Hero Banner) to show or hide snow, mascots, and garland in Lightshot, Snipping Tool, OBS, and Discord screen sharing without restarting.
+
 ## [1.1.0] — Seasons Alive, Live Weather Sync & Slim Engine
 
 ### Added

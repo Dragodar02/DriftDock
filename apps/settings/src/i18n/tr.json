@@ -563,5 +563,10 @@
   "seasonsMascotFox": "Ginger Fox (Autumn)",
   "seasonsMascotCat": "Sakura Cat (Spring)",
   "seasonsMascotFrog": "Umbrella Frog (Summer)",
-  "seasonsMascotNone": "None"
+  "seasonsMascotNone": "None",
+  "seasonsShowInScreenshots": "Visible in screenshots & recordings",
+  "seasonsShowInScreenshotsHint": "Allows snow, mascots and garland to appear in Lightshot, Snipping Tool, OBS and Discord screen sharing.",
+  "seasonsHeroFxOn": "FX Active",
+  "seasonsHeroFxOff": "FX Paused",
+  "seasonsHeroScreenshots": "Screenshots"
 }

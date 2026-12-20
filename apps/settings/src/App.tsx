@@ -40,6 +40,7 @@ import {
   loadWindowsPreferences,
   installUpdate,
   loadConfig,
+  loadDriftDockSettings,
   loadWallpaperPreview,
   logError,
   takeSettingsTarget,
@@ -112,6 +113,7 @@ export function App() {
   const [importText, setImportText] = useState("");
   const [importState, setImportState] = useState<"" | "done" | "empty" | "invalid" | "error">("");
   const [wallpaper, setWallpaper] = useState<string | null>(null);
+  const [activeSeason, setActiveSeason] = useState<string>("winter");
   const wallpaperRevision = useRef(0);
   /** "Later" hides the banner until Settings is opened again. */
   const [bannerDismissed, setBannerDismissed] = useState(false);
@@ -178,6 +180,9 @@ export function App() {
     const onFocus = () => { refreshWallpaper(); readTarget(); void refreshOnFocus().catch(logError("refresh on focus")); };
     readWindowsPreferences();
     refreshWallpaper();
+    loadDriftDockSettings()
+      .then((loaded) => { if (alive) setActiveSeason(loaded.settings.activeSeason || "winter"); })
+      .catch(() => { });
     window.addEventListener("focus", onFocus);
     Promise.all([loadConfig(), getAutostart()])
       .then(([loaded, starts]) => {
@@ -465,8 +470,17 @@ export function App() {
   const showBanner =
     waiting !== null && (!bannerDismissed || updateState.kind !== "available");
 
+  const seasonTheme = ["winter", "autumn", "spring", "summer", "off"].includes(activeSeason.toLowerCase())
+    ? activeSeason.toLowerCase()
+    : "winter";
+
   return (
-    <div className="window" lang={language} dir={language === "ar" || language === "fa" ? "rtl" : "ltr"}>
+    <div
+      className="window"
+      data-season={seasonTheme}
+      lang={language}
+      dir={language === "ar" || language === "fa" ? "rtl" : "ltr"}
+    >
       <div className="traffic">
         <button
           type="button"
@@ -513,6 +527,10 @@ export function App() {
         </button>
       </div>
       <aside className="sidebar" data-tauri-drag-region>
+        <div className="sidebar-brand" data-tauri-drag-region>
+          <span className="sidebar-brand-dot" aria-hidden="true" />
+          <span className="sidebar-brand-name">DriftDock</span>
+        </div>
         <nav>
           {SECTIONS.map((id) => (
             <NavItem
@@ -557,6 +575,7 @@ export function App() {
           {section === "seasons" ? (
             <SeasonsSection
               t={t}
+              onSeasonVisualChange={(seasonId) => setActiveSeason(seasonId)}
               onDockConfigSynced={() => {
                 void loadConfig().then((loaded) => setConfig(loaded)).catch(logError("reload config after season"));
               }}

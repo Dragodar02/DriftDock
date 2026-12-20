@@ -141,6 +141,7 @@ fn apply_driftdock_preset_to_settings(dd: &DriftDockSettings, weather_condition:
     settings.melt = p.melt_snow;
     settings.snow_on_windows = p.snow_on_windows;
     settings.max_performance = !p.adaptive_fps;
+    settings.show_in_screenshots = dd.show_in_screenshots;
     settings.picked.mixed = false;
     settings.picked.mode = match effective_mode {
         ParticleMode::Snow | ParticleMode::None => Mode::Snow,
@@ -464,10 +465,12 @@ fn run_loop(commands: &Receiver<Command>, links: &Links, mut settings: Settings)
                 last_weather_cond = cur_weather;
                 let fresh = driftdock_ipc::load_settings();
                 let prev_mode = settings.picked.mode;
+                let prev_screenshots = settings.show_in_screenshots;
                 let hotkey_changed = fresh.pause_hotkey_enabled != dd_settings.pause_hotkey_enabled;
                 dd_settings = fresh;
                 apply_driftdock_preset_to_settings(&dd_settings, cur_weather, &mut settings);
                 let mode_changed = settings.picked.mode != prev_mode;
+                let screenshots_changed = settings.show_in_screenshots != prev_screenshots;
                 if hotkey_changed {
                     unsafe {
                         let _ = PostMessageW(
@@ -489,6 +492,9 @@ fn run_loop(commands: &Receiver<Command>, links: &Links, mut settings: Settings)
                     screen.simulation.ground_settles = settings.ground;
                     screen.simulation.thaws = settings.melt;
                     screen.simulation.accumulates = settings.accumulates();
+                    if screenshots_changed {
+                        screen.show_in_screenshots(settings.show_in_screenshots);
+                    }
                     if mode_changed {
                         screen.simulation.switch_modes(&modes, dir, false);
                     }

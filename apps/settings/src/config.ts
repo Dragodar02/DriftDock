@@ -478,6 +478,7 @@ export interface DriftDockSettings {
   autoSeason: boolean;
   weatherSync: boolean;
   pauseHotkeyEnabled: boolean;
+  showInScreenshots: boolean;
 }
 
 export interface SeasonsState {

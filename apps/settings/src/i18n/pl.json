@@ -563,5 +563,10 @@
   "seasonsMascotFox": "Rudy Lis (Jesień)",
   "seasonsMascotCat": "Kotek Sakura (Wiosna)",
   "seasonsMascotFrog": "Żabka z parasolką (Lato)",
-  "seasonsMascotNone": "Brak"
+  "seasonsMascotNone": "Brak",
+  "seasonsShowInScreenshots": "Widoczne na zrzutach i nagraniach ekranu",
+  "seasonsShowInScreenshotsHint": "Pozwala uchwycić śnieg, maskotkę i girlandę w Lightshot, Narzędziu Wycinanie, OBS oraz Discordzie.",
+  "seasonsHeroFxOn": "Efekty ON",
+  "seasonsHeroFxOff": "Efekty OFF",
+  "seasonsHeroScreenshots": "Zrzuty ekranu"
 }

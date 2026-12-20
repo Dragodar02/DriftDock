@@ -563,5 +563,10 @@
   "seasonsMascotFox": "Руда Лисичка (Осінь)",
   "seasonsMascotCat": "Сакура-Котик (Весна)",
   "seasonsMascotFrog": "Жабка з парасолькою (Літо)",
-  "seasonsMascotNone": "Без маскота"
+  "seasonsMascotNone": "Без маскота",
+  "seasonsShowInScreenshots": "Показувати на скріншотах і записі екрана",
+  "seasonsShowInScreenshotsHint": "Дозволяє бачити сніг, маскота й гірлянду в Lightshot, Ножицях Windows, OBS та демонстрації екрана в Discord.",
+  "seasonsHeroFxOn": "Ефекти ON",
+  "seasonsHeroFxOff": "Ефекти OFF",
+  "seasonsHeroScreenshots": "Скріншоти"
 }

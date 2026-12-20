@@ -18,7 +18,7 @@
   <img src="https://img.shields.io/badge/Languages-UK%20%C2%B7%20PL%20%C2%B7%20EN%20%C2%B7%20RU%20%C2%B7%20DE-38BDF8?style=flat-square" alt="5 Languages" />
   <img src="https://img.shields.io/badge/License-PolyForm%20Noncommercial%201.0-6366F1?style=flat-square" alt="PolyForm Noncommercial 1.0" />
   <a href="https://github.com/Dragodar02/DriftDock/releases/latest">
-    <img src="https://img.shields.io/badge/Release-v1.1.0-10B981?style=flat-square" alt="v1.1.0" />
+    <img src="https://img.shields.io/badge/Release-v1.2.0-10B981?style=flat-square" alt="v1.2.0" />
   </a>
 </p>
 
@@ -59,6 +59,7 @@ No personal icon packs required: DriftDock applies a **universal seasonal Liquid
 - **Live Weather Sync:** Streams real-world weather from the Dock's built-in `muelle-weather` widget over `Local\DriftDockBridge_v1` — automatically switching to snow when it snows outside, rain when it rains, or clear-night Aurora.
 - **Auto-Season by Calendar:** Optional one-click toggle that automatically transitions between Winter, Spring, Summer, and Autumn by calendar month.
 - **Zero-Latency Dock ↔ FX Synchronization:** Lock-free seqlock shared memory streams exact resting Dock geometry, hover magnification waves, top menu bar bounds, weather state, and live settings hot-reload between `driftdock.exe` and `driftdock-fx.exe`. Runs standalone too — automatically falls back to the native Windows Taskbar.
+- **Adaptive Seasonal Liquid Glass Settings & Screenshot Toggle:** The Settings window dynamically shifts its ambient aurora, glass cards, refractive active tabs, and animated hero banner to match your active season — plus includes a live **Show in screenshots & screen share** toggle (`SetWindowDisplayAffinity` hot-reload without restart).
 - **Quick Pause Hotkey (`Ctrl+Alt+P`):** Instantly pause or resume atmospheric effects from any window using native Win32 `RegisterHotKey` — zero hooks, anti-cheat safe.
 - **Built-in Game & 3D Render Auto-Pause (`Autopilot`):** Automatically pauses GPU effects in DirectX/Vulkan fullscreen apps, competitive games (`cs2`, `VALORANT`, `r5apex`, etc.), and heavy 3D/DCC tools (`blender`, `maya`, `UnrealEditor`, `ZBrush`, `Adobe Substance 3D Painter`, `toolbag`, `Adobe Premiere Pro`) to free **100% GPU/VRAM**. Zero DLL injection, zero global hooks, zero elevated services. Editable process lists right in Settings.
 - **Fast & Ultra-Light:** Slim **3.6 MB** FX binary, persistent DXBC shader cache (`~0.20s` warm start), pre-seeded frame-1 particles, and smart **30↔120 FPS** pacing.
@@ -80,7 +81,7 @@ Every built-in season has its own animated pixel-art mascot walking along the Do
 
 ### Quick Install (Windows 10 / 11 x64)
 
-1. Download **`DriftDock-v1.1.0-win64.zip`** from [**Releases**](https://github.com/Dragodar02/DriftDock/releases/latest) and extract it.
+1. Download **`DriftDock-v1.2.0-win64.zip`** from [**Releases**](https://github.com/Dragodar02/DriftDock/releases/latest) and extract it.
 2. Double-click **`Install.bat`** (no Administrator privileges required).
    - Installs into `%LOCALAPPDATA%\Programs\DriftDock`.
    - Registers an instant user-level Logon Scheduled Task (no 15–20s Windows `Run` startup delay).
@@ -147,7 +148,9 @@ Because the combined distribution includes modules derived from Snowhush, **Drif
 
 Не потребує персональних паків іконок: **універсальне сезонне тонування Liquid Glass** автоматично підлаштовує іконки *будь-яких* встановлених програм під обрану пору року.
 
-### Головні можливості v1.1.0
+### Головні можливості v1.2.0
+
+- **Адаптивний Liquid Glass інтерфейс налаштувань + перемикач для скріншотів:** вікно налаштувань підлаштовує своє сяйво, скляні картки й живий сезонний Hero-банер під активний сезон; у 1 клік вмикається видимість снігу/ефектів на скріншотах (Lightshot, Snipping Tool, OBS, Discord).
 
 - **4 живі сезони + 4 інтерактивні маскоти + власні JSON-пресети:**
   - ❄️ **Зима** — сніг, Дід Мороз (сніжки, сани, сцени), гірлянда, нічна Aurora, відлік до Нового року;
@@ -163,7 +166,7 @@ Because the combined distribution includes modules derived from Snowhush, **Drif
 
 ### Встановлення за 1 клік
 
-1. Завантажте **`DriftDock-v1.1.0-win64.zip`** із розділу [**Releases**](https://github.com/Dragodar02/DriftDock/releases/latest) і розпакуйте.
+1. Завантажте **`DriftDock-v1.2.0-win64.zip`** із розділу [**Releases**](https://github.com/Dragodar02/DriftDock/releases/latest) і розпакуйте.
 2. Запустіть **`Install.bat`** (права адміністратора не потрібні).
 3. ПКМ по панелі → **Сезон DriftDock** або відкрийте **Налаштування → Сезони та ефекти**.
 4. Повне видалення з відновленням курсорів і автозапуску — запуск **`Uninstall.bat`**.

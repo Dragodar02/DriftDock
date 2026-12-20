@@ -22,6 +22,7 @@ import type { Texts } from "./i18n";
 interface SeasonsSectionProps {
   t: Texts;
   onDockConfigSynced: () => void;
+  onSeasonVisualChange?: (seasonId: string) => void;
 }
 
 const SEASON_VISUALS: Record<
@@ -109,7 +110,7 @@ function seasonDetail(t: Texts, preset: SeasonPreset): string {
   }
 }
 
-export function SeasonsSection({ t, onDockConfigSynced }: SeasonsSectionProps) {
+export function SeasonsSection({ t, onDockConfigSynced, onSeasonVisualChange }: SeasonsSectionProps) {
   const [state, setState] = useState<SeasonsState | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [gamesText, setGamesText] = useState("");
@@ -130,8 +131,9 @@ export function SeasonsSection({ t, onDockConfigSynced }: SeasonsSectionProps) {
     setState(loaded);
     setGamesText(loaded.settings.autopilot.games.join(", "));
     setRenderText(loaded.settings.autopilot.renderApps.join(", "));
+    onSeasonVisualChange?.(loaded.settings.activeSeason || "winter");
     setError(null);
-  }, []);
+  }, [onSeasonVisualChange]);
 
   useEffect(() => {
     let alive = true;
@@ -339,8 +341,46 @@ export function SeasonsSection({ t, onDockConfigSynced }: SeasonsSectionProps) {
     { value: "auto", label: t.themeAuto },
   ];
 
+  const activeVisual = SEASON_VISUALS[settings.activeSeason.toLowerCase()] ?? SEASON_VISUALS.winter;
+  const activeMascotLabel = mascotOptions.find((m) => m.value === active.mascot)?.label ?? t.seasonsMascotNone;
+
   return (
     <>
+      <section
+        className="season-hero"
+        style={{
+          "--hero-bg": activeVisual.gradient,
+          "--hero-accent": activeVisual.accent,
+        } as React.CSSProperties}
+      >
+        <div className="season-hero-particles" aria-hidden="true">
+          <i /><i /><i /><i /><i /><i />
+        </div>
+        <div className="season-hero-content">
+          <span className="season-hero-emblem" aria-hidden="true">{activeVisual.badge}</span>
+          <div className="season-hero-text">
+            <strong>{seasonLabel(t, active)}</strong>
+            <span>{activeMascotLabel} · {active.intensity}%</span>
+          </div>
+          <div className="season-hero-pills">
+            <button
+              type="button"
+              className={settings.fxEnabled ? "hero-pill hero-pill-on" : "hero-pill"}
+              onClick={() => updateSettings((cur) => ({ ...cur, fxEnabled: !cur.fxEnabled }), false, true)}
+            >
+              {settings.fxEnabled ? t.seasonsHeroFxOn : t.seasonsHeroFxOff}
+            </button>
+            <button
+              type="button"
+              className={settings.showInScreenshots ? "hero-pill hero-pill-on" : "hero-pill"}
+              onClick={() => updateSettings((cur) => ({ ...cur, showInScreenshots: !cur.showInScreenshots }), false, true)}
+            >
+              {t.seasonsHeroScreenshots}
+            </button>
+          </div>
+        </div>
+      </section>
+
       <Card title={t.seasonsPresetsTitle}>
         <p className="card-note row-hint">{t.seasonsSubtitle}</p>
         <div className="season-grid" role="radiogroup" aria-label={t.seasonsPresetsTitle}>
@@ -496,6 +536,16 @@ export function SeasonsSection({ t, onDockConfigSynced }: SeasonsSectionProps) {
             label={t.seasonsAdaptiveFps}
             checked={active.adaptiveFps}
             onChange={(adaptiveFps) => updateActive({ adaptiveFps }, false, true)}
+          />
+        </SubRow>
+
+        <SubRow label={t.seasonsShowInScreenshots} hint={t.seasonsShowInScreenshotsHint} open={settings.fxEnabled}>
+          <Toggle
+            label={t.seasonsShowInScreenshots}
+            checked={settings.showInScreenshots}
+            onChange={(showInScreenshots) =>
+              updateSettings((cur) => ({ ...cur, showInScreenshots }), false, true)
+            }
           />
         </SubRow>
       </Card>

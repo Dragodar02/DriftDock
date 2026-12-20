@@ -309,6 +309,8 @@ pub struct DriftDockSettings {
     pub weather_sync: bool,
     /// Register global Win32 hotkey (`Ctrl+Alt+P`) to pause/resume atmospheric overlay.
     pub pause_hotkey_enabled: bool,
+    /// Allow atmospheric overlay (snow, mascot, garland) to appear in screenshots & screen recordings.
+    pub show_in_screenshots: bool,
 }
 
 impl Default for DriftDockSettings {
@@ -323,6 +325,7 @@ impl Default for DriftDockSettings {
             auto_season: false,
             weather_sync: false,
             pause_hotkey_enabled: true,
+            show_in_screenshots: false,
         }
     }
 }

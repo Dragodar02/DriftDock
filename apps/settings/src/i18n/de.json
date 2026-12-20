@@ -563,5 +563,10 @@
   "seasonsMascotFox": "Rotfuchs (Herbst)",
   "seasonsMascotCat": "Sakura-Katze (Frühling)",
   "seasonsMascotFrog": "Schirmfrosch (Sommer)",
-  "seasonsMascotNone": "Keins"
+  "seasonsMascotNone": "Keins",
+  "seasonsShowInScreenshots": "In Screenshots & Aufnahmen sichtbar",
+  "seasonsShowInScreenshotsHint": "Zeigt Schnee, Maskottchen und Lichterkette in Lightshot, Snipping Tool, OBS und Discord.",
+  "seasonsHeroFxOn": "Effekte AN",
+  "seasonsHeroFxOff": "Effekte AUS",
+  "seasonsHeroScreenshots": "Screenshots"
 }
