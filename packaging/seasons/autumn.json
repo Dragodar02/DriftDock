@@ -1,0 +1,19 @@
+{
+  "id": "autumn",
+  "name": "Autumn",
+  "dockAppearance": "frosted",
+  "applyIconTint": true,
+  "iconTint": "#F59E0B",
+  "particleMode": "autumn",
+  "intensity": 50,
+  "snowOnWindows": true,
+  "settleGround": true,
+  "meltSnow": true,
+  "adaptiveFps": true,
+  "mascot": "none",
+  "interactiveSnowballs": false,
+  "garland": false,
+  "aurora": false,
+  "countdown": false,
+  "winterCursors": false
+}

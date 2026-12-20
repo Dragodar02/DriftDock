@@ -1,0 +1,19 @@
+{
+  "id": "summer",
+  "name": "Summer",
+  "dockAppearance": "clear",
+  "applyIconTint": true,
+  "iconTint": "#38BDF8",
+  "particleMode": "rain",
+  "intensity": 35,
+  "snowOnWindows": true,
+  "settleGround": false,
+  "meltSnow": true,
+  "adaptiveFps": true,
+  "mascot": "none",
+  "interactiveSnowballs": false,
+  "garland": false,
+  "aurora": false,
+  "countdown": false,
+  "winterCursors": false
+}

@@ -1,0 +1,19 @@
+{
+  "id": "spring",
+  "name": "Spring",
+  "dockAppearance": "liquidGlass",
+  "applyIconTint": true,
+  "iconTint": "#F9A8D4",
+  "particleMode": "blossom",
+  "intensity": 45,
+  "snowOnWindows": true,
+  "settleGround": true,
+  "meltSnow": true,
+  "adaptiveFps": true,
+  "mascot": "none",
+  "interactiveSnowballs": false,
+  "garland": false,
+  "aurora": false,
+  "countdown": false,
+  "winterCursors": false
+}

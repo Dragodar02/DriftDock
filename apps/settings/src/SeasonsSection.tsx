@@ -1,0 +1,768 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  type Appearance,
+  type AutopilotConfig,
+  type DriftDockSettings,
+  type ParticleMode,
+  type SeasonPreset,
+  type SeasonsState,
+  applySeasonPreset,
+  deleteCustomSeasonPreset,
+  exportCustomSeasonJson,
+  importCustomSeasonJson,
+  loadDriftDockSettings,
+  logError,
+  saveCustomSeasonPreset,
+  saveDriftDockSettings,
+} from "./config";
+import { Card, Row, Select, Slider, SubRow, Toggle } from "./controls";
+import type { Texts } from "./i18n";
+
+interface SeasonsSectionProps {
+  t: Texts;
+  onDockConfigSynced: () => void;
+}
+
+const SEASON_VISUALS: Record<
+  string,
+  { gradient: string; accent: string; badge: string }
+> = {
+  winter: {
+    gradient: "linear-gradient(135deg, #0b192c 0%, #163a5f 55%, #38bdf8 100%)",
+    accent: "#7DD3FC",
+    badge: "❄",
+  },
+  autumn: {
+    gradient: "linear-gradient(135deg, #2c1409 0%, #7c2d12 55%, #f59e0b 100%)",
+    accent: "#F59E0B",
+    badge: "🍂",
+  },
+  spring: {
+    gradient: "linear-gradient(135deg, #2d142c 0%, #831843 55%, #f9a8d4 100%)",
+    accent: "#F9A8D4",
+    badge: "🌸",
+  },
+  summer: {
+    gradient: "linear-gradient(135deg, #082f49 0%, #0369a1 55%, #38bdf8 100%)",
+    accent: "#38BDF8",
+    badge: "🌧",
+  },
+  off: {
+    gradient: "linear-gradient(135deg, #1f242d 0%, #374151 100%)",
+    accent: "#94A3B8",
+    badge: "○",
+  },
+};
+
+const TINT_PRESETS = [
+  "#7DD3FC",
+  "#38BDF8",
+  "#818CF8",
+  "#F59E0B",
+  "#F9A8D4",
+  "#34D399",
+  "#F87171",
+  "#E2E8F0",
+] as const;
+
+const SAVE_DELAY_MS = 160;
+
+function parseProcessList(text: string): string[] {
+  return text
+    .split(/[,\n;]+/)
+    .map((item) => item.trim().replace(/\.exe$/i, ""))
+    .filter((item, index, list) => item.length > 0 && list.indexOf(item) === index);
+}
+
+function seasonLabel(t: Texts, preset: SeasonPreset): string {
+  switch (preset.id) {
+    case "winter":
+      return t.seasonsPresetWinter;
+    case "autumn":
+      return t.seasonsPresetAutumn;
+    case "spring":
+      return t.seasonsPresetSpring;
+    case "summer":
+      return t.seasonsPresetSummer;
+    case "off":
+      return t.seasonsPresetOff;
+    default:
+      return preset.name;
+  }
+}
+
+function seasonDetail(t: Texts, preset: SeasonPreset): string {
+  switch (preset.id) {
+    case "winter":
+      return t.seasonsPresetWinterDetail;
+    case "autumn":
+      return t.seasonsPresetAutumnDetail;
+    case "spring":
+      return t.seasonsPresetSpringDetail;
+    case "summer":
+      return t.seasonsPresetSummerDetail;
+    case "off":
+      return t.seasonsPresetOffDetail;
+    default:
+      return preset.iconTint || preset.particleMode;
+  }
+}
+
+export function SeasonsSection({ t, onDockConfigSynced }: SeasonsSectionProps) {
+  const [state, setState] = useState<SeasonsState | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [gamesText, setGamesText] = useState("");
+  const [renderText, setRenderText] = useState("");
+  const [presetName, setPresetName] = useState("");
+  const [notice, setNotice] = useState<string>("");
+  const [importOpen, setImportOpen] = useState(false);
+  const [importText, setImportText] = useState("");
+  const [importError, setImportError] = useState(false);
+
+  const pendingTimer = useRef<number | undefined>(undefined);
+  const pendingPayload = useRef<{
+    settings: DriftDockSettings;
+    syncDock: boolean;
+  } | null>(null);
+
+  const applyLoaded = useCallback((loaded: SeasonsState) => {
+    setState(loaded);
+    setGamesText(loaded.settings.autopilot.games.join(", "));
+    setRenderText(loaded.settings.autopilot.renderApps.join(", "));
+    setError(null);
+  }, []);
+
+  useEffect(() => {
+    let alive = true;
+    const read = () => {
+      loadDriftDockSettings()
+        .then((loaded) => {
+          if (alive) applyLoaded(loaded);
+        })
+        .catch((err) => {
+          logError("load DriftDock settings")(err);
+          if (alive) setError(String(err));
+        });
+    };
+    read();
+    window.addEventListener("focus", read);
+    return () => {
+      alive = false;
+      window.removeEventListener("focus", read);
+      window.clearTimeout(pendingTimer.current);
+    };
+  }, [applyLoaded]);
+
+  const flushDriftSave = useCallback(() => {
+    window.clearTimeout(pendingTimer.current);
+    pendingTimer.current = undefined;
+    const job = pendingPayload.current;
+    if (!job) return;
+    pendingPayload.current = null;
+    saveDriftDockSettings(job.settings, job.syncDock)
+      .then((saved) => {
+        setState(saved);
+        setError(null);
+        if (job.syncDock) onDockConfigSynced();
+      })
+      .catch((err) => {
+        logError("save DriftDock settings")(err);
+        setError(String(err));
+      });
+  }, [onDockConfigSynced]);
+
+  const updateSettings = useCallback(
+    (
+      updater: (current: DriftDockSettings) => DriftDockSettings,
+      syncDock = false,
+      immediate = false,
+    ) => {
+      setState((current) => {
+        if (!current) return current;
+        const nextSettings = updater(current.settings);
+        const nextSync = syncDock || Boolean(pendingPayload.current?.syncDock);
+        pendingPayload.current = { settings: nextSettings, syncDock: nextSync };
+        if (immediate) {
+          window.clearTimeout(pendingTimer.current);
+          pendingTimer.current = undefined;
+          window.setTimeout(flushDriftSave, 0);
+        } else if (pendingTimer.current === undefined) {
+          pendingTimer.current = window.setTimeout(flushDriftSave, SAVE_DELAY_MS);
+        }
+        return { ...current, settings: nextSettings };
+      });
+    },
+    [flushDriftSave],
+  );
+
+  const updateActive = useCallback(
+    (patch: Partial<SeasonPreset>, syncDock = false, immediate = false) => {
+      updateSettings(
+        (cur) => ({
+          ...cur,
+          active: { ...cur.active, ...patch },
+        }),
+        syncDock,
+        immediate,
+      );
+    },
+    [updateSettings],
+  );
+
+  const updateAutopilot = useCallback(
+    (patch: Partial<AutopilotConfig>, immediate = false) => {
+      updateSettings(
+        (cur) => ({
+          ...cur,
+          autopilot: { ...cur.autopilot, ...patch },
+        }),
+        false,
+        immediate,
+      );
+    },
+    [updateSettings],
+  );
+
+  const choosePreset = useCallback(
+    (seasonId: string) => {
+      window.clearTimeout(pendingTimer.current);
+      pendingTimer.current = undefined;
+      pendingPayload.current = null;
+      setNotice("");
+      applySeasonPreset(seasonId)
+        .then((saved) => {
+          applyLoaded(saved);
+          onDockConfigSynced();
+        })
+        .catch((err) => {
+          logError("apply season preset")(err);
+          setError(String(err));
+        });
+    },
+    [applyLoaded, onDockConfigSynced],
+  );
+
+  const handleSaveCustom = useCallback(() => {
+    if (!state) return;
+    const trimmed = presetName.trim();
+    if (!trimmed) return;
+    const custom: SeasonPreset = {
+      ...state.settings.active,
+      id: trimmed.toLowerCase().replace(/[^a-z0-9_-]+/g, "-"),
+      name: trimmed,
+    };
+    saveCustomSeasonPreset(custom)
+      .then((saved) => {
+        applyLoaded(saved);
+        setPresetName("");
+        setNotice(t.seasonsSavedNotice);
+        onDockConfigSynced();
+      })
+      .catch((err) => {
+        logError("save custom preset")(err);
+        setError(String(err));
+      });
+  }, [applyLoaded, onDockConfigSynced, presetName, state, t.seasonsSavedNotice]);
+
+  const handleDeleteCustom = useCallback(
+    (id: string) => {
+      deleteCustomSeasonPreset(id)
+        .then((saved) => applyLoaded(saved))
+        .catch((err) => {
+          logError("delete custom preset")(err);
+          setError(String(err));
+        });
+    },
+    [applyLoaded],
+  );
+
+  const handleExportJson = useCallback(() => {
+    if (!state) return;
+    exportCustomSeasonJson(state.settings.active)
+      .then((json) => navigator.clipboard.writeText(json))
+      .then(() => setNotice(t.seasonsExportCopied))
+      .catch((err) => {
+        logError("export season json")(err);
+        setError(String(err));
+      });
+  }, [state, t.seasonsExportCopied]);
+
+  const handleImportJson = useCallback(() => {
+    setImportError(false);
+    setNotice("");
+    importCustomSeasonJson(importText)
+      .then((saved) => {
+        applyLoaded(saved);
+        setImportText("");
+        setImportOpen(false);
+        setNotice(t.seasonsImportDone);
+        onDockConfigSynced();
+      })
+      .catch(() => setImportError(true));
+  }, [applyLoaded, importText, onDockConfigSynced, t.seasonsImportDone]);
+
+  if (!state) {
+    return (
+      <Card>
+        <p className="card-note row-hint">{error ?? t.seasonsLoading}</p>
+      </Card>
+    );
+  }
+
+  const { settings, builtins, customPresets, cursorsAvailable } = state;
+  const active = settings.active;
+  const autopilot = settings.autopilot;
+
+  const modeOptions: readonly { value: ParticleMode; label: string }[] = [
+    { value: "snow", label: t.seasonsModeSnow },
+    { value: "autumn", label: t.seasonsModeAutumn },
+    { value: "blossom", label: t.seasonsModeBlossom },
+    { value: "rain", label: t.seasonsModeRain },
+    { value: "none", label: t.seasonsModeNone },
+  ];
+
+  const materialOptions: readonly { value: Appearance; label: string }[] = [
+    { value: "liquidGlass", label: t.themeLiquidGlass },
+    { value: "frosted", label: t.themeFrosted },
+    { value: "clear", label: t.themeClear },
+    { value: "dark", label: t.themeDark },
+    { value: "light", label: t.themeLight },
+    { value: "auto", label: t.themeAuto },
+  ];
+
+  return (
+    <>
+      <Card title={t.seasonsPresetsTitle}>
+        <p className="card-note row-hint">{t.seasonsSubtitle}</p>
+        <div className="season-grid" role="radiogroup" aria-label={t.seasonsPresetsTitle}>
+          {builtins.map((preset) => {
+            const visual = SEASON_VISUALS[preset.id] ?? SEASON_VISUALS.off;
+            const selected = settings.activeSeason.toLowerCase() === preset.id;
+            return (
+              <button
+                key={preset.id}
+                type="button"
+                role="radio"
+                aria-checked={selected}
+                className={selected ? "season-card season-card-active" : "season-card"}
+                style={{ "--season-accent": visual.accent } as React.CSSProperties}
+                onClick={() => choosePreset(preset.id)}
+              >
+                <span className="season-banner" style={{ background: visual.gradient }}>
+                  <span className="season-badge" aria-hidden="true">{visual.badge}</span>
+                </span>
+                <span className="season-card-meta">
+                  <strong>{seasonLabel(t, preset)}</strong>
+                  <span>{seasonDetail(t, preset)}</span>
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        <Row label={t.seasonsCustomPresets} hint={customPresets.length === 0 ? t.seasonsCustomEmpty : undefined} stacked>
+          {customPresets.length > 0 ? (
+            <div className="custom-preset-list">
+              {customPresets.map((preset) => {
+                const selected = settings.activeSeason.toLowerCase() === preset.id.toLowerCase();
+                return (
+                  <div key={preset.id} className={selected ? "custom-preset-chip custom-preset-active" : "custom-preset-chip"}>
+                    <span
+                      className="custom-preset-dot"
+                      style={{ background: preset.iconTint || "#38bdf8" }}
+                      aria-hidden="true"
+                    />
+                    <span className="custom-preset-name">{preset.name}</span>
+                    <button type="button" className="push" onClick={() => choosePreset(preset.id)}>
+                      {t.seasonsCustomApply}
+                    </button>
+                    <button type="button" className="push push-danger" onClick={() => handleDeleteCustom(preset.id)}>
+                      {t.seasonsCustomDelete}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          ) : null}
+        </Row>
+      </Card>
+
+      <Card title={t.seasonsGroupParticles}>
+        <Row label={t.seasonsFxEnabled} hint={t.seasonsFxEnabledHint}>
+          <Toggle
+            label={t.seasonsFxEnabled}
+            checked={settings.fxEnabled}
+            onChange={(fxEnabled) =>
+              updateSettings(
+                (cur) => ({
+                  ...cur,
+                  fxEnabled,
+                  active: fxEnabled && cur.active.particleMode === "none"
+                    ? { ...cur.active, particleMode: "snow", intensity: Math.max(cur.active.intensity, 45) }
+                    : cur.active,
+                }),
+                false,
+                true,
+              )
+            }
+          />
+        </Row>
+
+        <SubRow label={t.seasonsParticleMode} open={settings.fxEnabled}>
+          <Select<ParticleMode>
+            label={t.seasonsParticleMode}
+            value={active.particleMode}
+            options={modeOptions}
+            onChange={(particleMode) => updateActive({ particleMode }, false, true)}
+          />
+        </SubRow>
+
+        <SubRow label={t.seasonsIntensity} hint={t.seasonsIntensityHint} open={settings.fxEnabled && active.particleMode !== "none"}>
+          <Slider
+            label={t.seasonsIntensity}
+            min={0}
+            max={100}
+            unit="%"
+            value={active.intensity}
+            onChange={(intensity) => updateActive({ intensity })}
+          />
+        </SubRow>
+
+        <SubRow label={t.seasonsSnowOnWindows} hint={t.seasonsSnowOnWindowsHint} open={settings.fxEnabled && active.particleMode !== "none"}>
+          <Toggle
+            label={t.seasonsSnowOnWindows}
+            checked={active.snowOnWindows}
+            onChange={(snowOnWindows) => updateActive({ snowOnWindows }, false, true)}
+          />
+        </SubRow>
+
+        <SubRow label={t.seasonsSettleGround} hint={t.seasonsSettleGroundHint} open={settings.fxEnabled && active.particleMode !== "none"}>
+          <Toggle
+            label={t.seasonsSettleGround}
+            checked={active.settleGround}
+            onChange={(settleGround) => updateActive({ settleGround }, false, true)}
+          />
+        </SubRow>
+
+        <SubRow label={t.seasonsMeltSnow} hint={t.seasonsMeltSnowHint} open={settings.fxEnabled && active.particleMode !== "none"}>
+          <Toggle
+            label={t.seasonsMeltSnow}
+            checked={active.meltSnow}
+            onChange={(meltSnow) => updateActive({ meltSnow }, false, true)}
+          />
+        </SubRow>
+
+        <SubRow label={t.seasonsAdaptiveFps} hint={t.seasonsAdaptiveFpsHint} open={settings.fxEnabled}>
+          <Toggle
+            label={t.seasonsAdaptiveFps}
+            checked={active.adaptiveFps}
+            onChange={(adaptiveFps) => updateActive({ adaptiveFps }, false, true)}
+          />
+        </SubRow>
+      </Card>
+
+      <Card title={t.seasonsGroupAtmosphere}>
+        <Row label={t.seasonsMascot} hint={t.seasonsMascotHint}>
+          <Toggle
+            label={t.seasonsMascot}
+            checked={active.mascot === "santa"}
+            onChange={(on) =>
+              updateSettings(
+                (cur) => ({
+                  ...cur,
+                  fxEnabled: cur.fxEnabled || on,
+                  active: { ...cur.active, mascot: on ? "santa" : "none" },
+                }),
+                false,
+                true,
+              )
+            }
+          />
+        </Row>
+
+        <SubRow
+          label={t.seasonsInteractiveSnowballs}
+          hint={t.seasonsInteractiveSnowballsHint}
+          open={active.mascot === "santa"}
+        >
+          <Toggle
+            label={t.seasonsInteractiveSnowballs}
+            checked={active.interactiveSnowballs}
+            onChange={(interactiveSnowballs) => updateActive({ interactiveSnowballs }, false, true)}
+          />
+        </SubRow>
+
+        <Row label={t.seasonsGarland} hint={t.seasonsGarlandHint}>
+          <Toggle
+            label={t.seasonsGarland}
+            checked={active.garland}
+            onChange={(garland) =>
+              updateSettings(
+                (cur) => ({
+                  ...cur,
+                  fxEnabled: cur.fxEnabled || garland,
+                  active: { ...cur.active, garland },
+                }),
+                false,
+                true,
+              )
+            }
+          />
+        </Row>
+
+        <Row label={t.seasonsAurora} hint={t.seasonsAuroraHint}>
+          <Toggle
+            label={t.seasonsAurora}
+            checked={active.aurora}
+            onChange={(aurora) =>
+              updateSettings(
+                (cur) => ({
+                  ...cur,
+                  fxEnabled: cur.fxEnabled || aurora,
+                  active: { ...cur.active, aurora },
+                }),
+                false,
+                true,
+              )
+            }
+          />
+        </Row>
+
+        <Row label={t.seasonsCountdown} hint={t.seasonsCountdownHint}>
+          <Toggle
+            label={t.seasonsCountdown}
+            checked={active.countdown}
+            onChange={(countdown) =>
+              updateSettings(
+                (cur) => ({
+                  ...cur,
+                  fxEnabled: cur.fxEnabled || countdown,
+                  active: { ...cur.active, countdown },
+                }),
+                false,
+                true,
+              )
+            }
+          />
+        </Row>
+      </Card>
+
+      <Card title={t.seasonsGroupHarmony}>
+        <Row label={t.seasonsDockMaterial} hint={t.seasonsDockMaterialHint}>
+          <Select<Appearance>
+            label={t.seasonsDockMaterial}
+            value={active.dockAppearance}
+            options={materialOptions}
+            onChange={(dockAppearance) => updateActive({ dockAppearance }, true, true)}
+          />
+        </Row>
+
+        <Row label={t.seasonsApplyIconTint} hint={t.seasonsApplyIconTintHint}>
+          <Toggle
+            label={t.seasonsApplyIconTint}
+            checked={active.applyIconTint}
+            onChange={(applyIconTint) =>
+              updateActive(
+                {
+                  applyIconTint,
+                  iconTint: applyIconTint && !active.iconTint ? "#7DD3FC" : active.iconTint,
+                },
+                true,
+                true,
+              )
+            }
+          />
+        </Row>
+
+        <SubRow label={t.seasonsIconTintColor} open={active.applyIconTint}>
+          <div className="season-tint-row">
+            {TINT_PRESETS.map((hex) => (
+              <button
+                key={hex}
+                type="button"
+                aria-label={hex}
+                className={
+                  active.iconTint.toLowerCase() === hex.toLowerCase()
+                    ? "season-swatch season-swatch-active"
+                    : "season-swatch"
+                }
+                style={{ background: hex }}
+                onClick={() => updateActive({ iconTint: hex }, true, true)}
+              />
+            ))}
+            <input
+              type="color"
+              className="season-color-input"
+              aria-label={t.seasonsIconTintColor}
+              value={/^#[0-9a-fA-F]{6}$/.test(active.iconTint) ? active.iconTint : "#7DD3FC"}
+              onChange={(event) => updateActive({ iconTint: event.target.value.toUpperCase() }, true)}
+            />
+          </div>
+        </SubRow>
+
+        <Row
+          label={t.seasonsWinterCursors}
+          hint={cursorsAvailable ? t.seasonsWinterCursorsHint : t.seasonsWinterCursorsMissing}
+        >
+          <Toggle
+            label={t.seasonsWinterCursors}
+            checked={active.winterCursors}
+            disabled={!cursorsAvailable && !active.winterCursors}
+            onChange={(winterCursors) => updateActive({ winterCursors }, false, true)}
+          />
+        </Row>
+      </Card>
+
+      <Card title={t.seasonsGroupAutopilot}>
+        <Row label={t.seasonsAutopilotEnabled} hint={t.seasonsAutopilotEnabledHint}>
+          <Toggle
+            label={t.seasonsAutopilotEnabled}
+            checked={autopilot.enabled}
+            onChange={(enabled) => updateAutopilot({ enabled }, true)}
+          />
+        </Row>
+
+        <SubRow label={t.seasonsAutopilotFullscreen} open={autopilot.enabled}>
+          <Toggle
+            label={t.seasonsAutopilotFullscreen}
+            checked={autopilot.pauseOnD3dFullscreen}
+            onChange={(pauseOnD3dFullscreen) => updateAutopilot({ pauseOnD3dFullscreen }, true)}
+          />
+        </SubRow>
+
+        <SubRow label={t.seasonsAutopilotGames} open={autopilot.enabled}>
+          <Toggle
+            label={t.seasonsAutopilotGames}
+            checked={autopilot.pauseInGames}
+            onChange={(pauseInGames) => updateAutopilot({ pauseInGames }, true)}
+          />
+        </SubRow>
+
+        <SubRow
+          label={t.seasonsAutopilotGamesList}
+          hint={t.seasonsAutopilotGamesHint}
+          open={autopilot.enabled && autopilot.pauseInGames}
+          stacked
+        >
+          <textarea
+            className="text-input season-textarea"
+            rows={2}
+            dir="ltr"
+            spellCheck={false}
+            aria-label={t.seasonsAutopilotGamesList}
+            value={gamesText}
+            onChange={(event) => {
+              const val = event.target.value;
+              setGamesText(val);
+              updateAutopilot({ games: parseProcessList(val) });
+            }}
+          />
+        </SubRow>
+
+        <SubRow label={t.seasonsAutopilot3d} open={autopilot.enabled}>
+          <Toggle
+            label={t.seasonsAutopilot3d}
+            checked={autopilot.pauseIn3dApps}
+            onChange={(pauseIn3dApps) => updateAutopilot({ pauseIn3dApps }, true)}
+          />
+        </SubRow>
+
+        <SubRow
+          label={t.seasonsAutopilot3dList}
+          hint={t.seasonsAutopilot3dHint}
+          open={autopilot.enabled && autopilot.pauseIn3dApps}
+          stacked
+        >
+          <textarea
+            className="text-input season-textarea"
+            rows={2}
+            dir="ltr"
+            spellCheck={false}
+            aria-label={t.seasonsAutopilot3dList}
+            value={renderText}
+            onChange={(event) => {
+              const val = event.target.value;
+              setRenderText(val);
+              updateAutopilot({ renderApps: parseProcessList(val) });
+            }}
+          />
+        </SubRow>
+      </Card>
+
+      <Card title={t.seasonsGroupCustomJson}>
+        <Row label={t.seasonsSaveNameLabel}>
+          <div className="season-inline-actions">
+            <input
+              type="text"
+              className="text-input season-name-input"
+              aria-label={t.seasonsSaveNameLabel}
+              placeholder={t.seasonsSaveNamePlaceholder}
+              value={presetName}
+              onChange={(event) => setPresetName(event.target.value)}
+            />
+            <button
+              type="button"
+              className="push push-primary"
+              disabled={!presetName.trim()}
+              onClick={handleSaveCustom}
+            >
+              {t.seasonsSavePresetAction}
+            </button>
+          </div>
+        </Row>
+
+        <Row label={t.seasonsExportJson} hint={notice || undefined}>
+          <div className="season-inline-actions">
+            <button type="button" className="push" onClick={handleExportJson}>
+              {t.seasonsExportJson}
+            </button>
+            <button
+              type="button"
+              className="push"
+              onClick={() => {
+                setImportOpen(!importOpen);
+                setImportError(false);
+              }}
+            >
+              {importOpen ? t.seasonsImportCancel : t.seasonsImportJson}
+            </button>
+          </div>
+        </Row>
+
+        <SubRow
+          label={t.seasonsImportJson}
+          hint={importError ? t.seasonsImportError : undefined}
+          open={importOpen}
+          stacked
+        >
+          <div className="import-settings">
+            <textarea
+              className="text-input season-textarea"
+              rows={5}
+              dir="ltr"
+              spellCheck={false}
+              aria-label={t.seasonsImportPlaceholder}
+              placeholder={t.seasonsImportPlaceholder}
+              value={importText}
+              onChange={(event) => setImportText(event.target.value)}
+            />
+            <button
+              type="button"
+              className="push push-primary"
+              disabled={!importText.trim()}
+              onClick={handleImportJson}
+            >
+              {t.seasonsImportApply}
+            </button>
+          </div>
+        </SubRow>
+      </Card>
+
+      {error ? (
+        <div className="error" role="alert">
+          <p>{error}</p>
+        </div>
+      ) : null}
+    </>
+  );
+}

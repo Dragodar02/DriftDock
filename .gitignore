@@ -1,0 +1,12 @@
+/target
+/apps/fx/target
+/dist
+/apps/settings/dist
+node_modules/
+/.cargo/config.toml
+*.log
+*.dxbc
+.DS_Store
+Thumbs.db
+__pycache__/
+*.pyc

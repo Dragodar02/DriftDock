@@ -1,0 +1,43 @@
+THIRD-PARTY NOTICES AND ATTRIBUTION — DriftDock
+
+DriftDock is a noncommercial seasonal desktop dock and atmospheric overlay suite for Windows built upon two open-source Rust projects:
+
+------------------------------------------------------------------------
+1. Muelle (https://github.com/crafter-station/Muelle)
+   Used in: apps/dock, apps/settings, crates/muelle-*
+   License: MIT License
+
+   Copyright (c) 2026 Muelle contributors
+
+   Permission is hereby granted, free of charge, to any person obtaining a copy
+   of this software and associated documentation files (the "Software"), to deal
+   in the Software without restriction, including without limitation the rights
+   to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+   copies of the Software, and to permit persons to whom the Software is
+   furnished to do so, subject to the following conditions:
+
+   The above copyright notice and this permission notice shall be included in all
+   copies or substantial portions of the Software.
+
+   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+   IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+   FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+   AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+   LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+   OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+   SOFTWARE.
+
+------------------------------------------------------------------------
+2. Snowhush (https://github.com/mbezruchko/Snowhush)
+   Used in: apps/fx, crates/snowhush-*
+   Required Notice: Copyright 2026 Mykhailo Bezruchko (https://github.com/mbezruchko/Snowhush)
+   License: PolyForm Noncommercial License 1.0.0
+   Full text: https://polyformproject.org/licenses/noncommercial/1.0.0 (and LICENSE in repo root)
+
+------------------------------------------------------------------------
+3. DriftDock Original Additions
+   - crates/driftdock-ipc (shared-memory seqlock bridge, seasonal presets & autopilot config)
+   - Seasonal mascots/interactions, DXBC shader cache, adaptive FPS, Game/3D Autopilot
+   - Universal Winter Glass-Gold cursor set (assets/cursors/winter/)
+   - Multi-language UI (Ukrainian, Polish, English, Russian, German) & Seasons Settings tab
+   - Packaging & installer scripts (packaging/)
