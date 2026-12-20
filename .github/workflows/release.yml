@@ -1,0 +1,57 @@
+name: DriftDock Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-publish:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            . -> target
+            apps/fx -> apps/fx/target
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: apps/settings/package-lock.json
+
+      - name: Build Settings frontend
+        working-directory: apps/settings
+        run: |
+          npm install --no-audit --no-fund
+          npm test
+          npm run build
+
+      - name: Build Dock & Settings release binaries
+        run: cargo build --release -p muelle -p muelle-settings
+
+      - name: Build slim FX engine release binary
+        working-directory: apps/fx
+        run: cargo build --release
+
+      - name: Package ZIP and SHA256
+        shell: pwsh
+        run: |
+          $ver = "${{ github.ref_name }}".TrimStart("v")
+          powershell -NoProfile -ExecutionPolicy Bypass -File packaging/Build-Release.ps1 -Version $ver
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            dist/DriftDock-*-win64.zip
+            dist/DriftDock-*-win64.zip.sha256
