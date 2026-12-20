@@ -2,7 +2,7 @@
   "id": "autumn",
   "name": "Autumn",
   "dockAppearance": "frosted",
-  "applyIconTint": true,
+  "applyIconTint": false,
   "iconTint": "#F59E0B",
   "particleMode": "autumn",
   "intensity": 50,

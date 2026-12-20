@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   type Appearance,
+  type AuraStyle,
+  type MascotConfig,
+  defaultMascotConfig,
+  seasonThemeFor,
   type AutopilotConfig,
   type DriftDockSettings,
   type MascotKind,
@@ -17,11 +21,13 @@ import {
   saveDriftDockSettings,
 } from "./config";
 import { Card, Row, Select, Slider, SubRow, Toggle } from "./controls";
+import { SeasonSprite } from "./SeasonSprite";
 import type { Texts } from "./i18n";
 
 interface SeasonsSectionProps {
   t: Texts;
   onDockConfigSynced: () => void;
+  flushRef: React.RefObject<(() => Promise<boolean>) | null>;
   onSeasonVisualChange?: (seasonId: string) => void;
 }
 
@@ -110,7 +116,7 @@ function seasonDetail(t: Texts, preset: SeasonPreset): string {
   }
 }
 
-export function SeasonsSection({ t, onDockConfigSynced, onSeasonVisualChange }: SeasonsSectionProps) {
+export function SeasonsSection({ t, onDockConfigSynced, onSeasonVisualChange, flushRef }: SeasonsSectionProps) {
   const [state, setState] = useState<SeasonsState | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [gamesText, setGamesText] = useState("");
@@ -121,6 +127,13 @@ export function SeasonsSection({ t, onDockConfigSynced, onSeasonVisualChange }: 
   const [importText, setImportText] = useState("");
   const [importError, setImportError] = useState(false);
 
+  const latest = useRef<DriftDockSettings | null>(null);
+  const writes = useRef(Promise.resolve(true));
+  const synced = useRef(onDockConfigSynced);
+  synced.current = onDockConfigSynced;
+  const [switching, setSwitching] = useState(false);
+  const presetRequests = useRef(0);
+  const previousSeason = useRef<string | null>(null);
   const pendingTimer = useRef<number | undefined>(undefined);
   const pendingPayload = useRef<{
     settings: DriftDockSettings;
@@ -128,74 +141,81 @@ export function SeasonsSection({ t, onDockConfigSynced, onSeasonVisualChange }: 
   } | null>(null);
 
   const applyLoaded = useCallback((loaded: SeasonsState) => {
+    if (loaded.settings.activeSeason !== "off") previousSeason.current = loaded.settings.activeSeason;
+    latest.current = loaded.settings;
     setState(loaded);
     setGamesText(loaded.settings.autopilot.games.join(", "));
     setRenderText(loaded.settings.autopilot.renderApps.join(", "));
-    onSeasonVisualChange?.(loaded.settings.activeSeason || "winter");
+    onSeasonVisualChange?.(seasonThemeFor(loaded.settings));
     setError(null);
   }, [onSeasonVisualChange]);
 
-  useEffect(() => {
-    let alive = true;
-    const read = () => {
-      loadDriftDockSettings()
-        .then((loaded) => {
-          if (alive) applyLoaded(loaded);
-        })
-        .catch((err) => {
-          logError("load DriftDock settings")(err);
-          if (alive) setError(String(err));
-        });
-    };
-    read();
-    window.addEventListener("focus", read);
-    return () => {
-      alive = false;
-      window.removeEventListener("focus", read);
-      window.clearTimeout(pendingTimer.current);
-    };
-  }, [applyLoaded]);
-
+  // Serialize native writes. A slow response must never rewind a moving
+  // slider, or replace a new season with the preceding one.
   const flushDriftSave = useCallback(() => {
     window.clearTimeout(pendingTimer.current);
     pendingTimer.current = undefined;
     const job = pendingPayload.current;
-    if (!job) return;
+    if (!job) return writes.current;
     pendingPayload.current = null;
-    saveDriftDockSettings(job.settings, job.syncDock)
-      .then((saved) => {
-        setState(saved);
-        setError(null);
-        if (job.syncDock) onDockConfigSynced();
-      })
-      .catch((err) => {
+    writes.current = writes.current.then(async () => {
+      try {
+        const saved = await saveDriftDockSettings(job.settings, job.syncDock);
+        if (latest.current === job.settings) {
+          latest.current = saved.settings;
+          setState(saved);
+          onSeasonVisualChange?.(seasonThemeFor(saved.settings));
+          setError(null);
+        }
+        if (job.syncDock) synced.current();
+        return true;
+      } catch (err) {
         logError("save DriftDock settings")(err);
+        if (latest.current === job.settings) pendingPayload.current = job;
         setError(String(err));
-      });
-  }, [onDockConfigSynced]);
+        return false;
+      }
+    });
+    return writes.current;
+  }, [onSeasonVisualChange]);
+
+  useEffect(() => {
+    let alive = true;
+    const read = async () => {
+      if (!await flushDriftSave() || !alive) return;
+      const before = latest.current;
+      try {
+        const loaded = await loadDriftDockSettings();
+        if (alive && before === latest.current) applyLoaded(loaded);
+      } catch (err) {
+        logError("load DriftDock settings")(err);
+        if (alive) setError(String(err));
+      }
+    };
+    flushRef.current = flushDriftSave;
+    void read();
+    window.addEventListener("focus", read);
+    return () => {
+      alive = false;
+      window.removeEventListener("focus", read);
+      void flushDriftSave();
+      flushRef.current = null;
+    };
+  }, [applyLoaded, flushDriftSave, flushRef]);
 
   const updateSettings = useCallback(
-    (
-      updater: (current: DriftDockSettings) => DriftDockSettings,
-      syncDock = false,
-      immediate = false,
-    ) => {
-      setState((current) => {
-        if (!current) return current;
-        const nextSettings = updater(current.settings);
-        const nextSync = syncDock || Boolean(pendingPayload.current?.syncDock);
-        pendingPayload.current = { settings: nextSettings, syncDock: nextSync };
-        if (immediate) {
-          window.clearTimeout(pendingTimer.current);
-          pendingTimer.current = undefined;
-          window.setTimeout(flushDriftSave, 0);
-        } else if (pendingTimer.current === undefined) {
-          pendingTimer.current = window.setTimeout(flushDriftSave, SAVE_DELAY_MS);
-        }
-        return { ...current, settings: nextSettings };
-      });
+    (updater: (current: DriftDockSettings) => DriftDockSettings, syncDock = false, immediate = false) => {
+      if (!latest.current || switching) return;
+      const settings = updater(latest.current);
+      latest.current = settings;
+      pendingPayload.current = { settings, syncDock: syncDock || Boolean(pendingPayload.current?.syncDock) };
+      setState((cur) => cur && { ...cur, settings });
+      if (immediate) void flushDriftSave();
+      else if (pendingTimer.current === undefined) {
+        pendingTimer.current = window.setTimeout(flushDriftSave, SAVE_DELAY_MS);
+      }
     },
-    [flushDriftSave],
+    [flushDriftSave, switching],
   );
 
   const updateActive = useCallback(
@@ -226,24 +246,28 @@ export function SeasonsSection({ t, onDockConfigSynced, onSeasonVisualChange }: 
     [updateSettings],
   );
 
-  const choosePreset = useCallback(
-    (seasonId: string) => {
-      window.clearTimeout(pendingTimer.current);
-      pendingTimer.current = undefined;
-      pendingPayload.current = null;
-      setNotice("");
-      applySeasonPreset(seasonId)
-        .then((saved) => {
-          applyLoaded(saved);
-          onDockConfigSynced();
-        })
-        .catch((err) => {
-          logError("apply season preset")(err);
-          setError(String(err));
-        });
-    },
-    [applyLoaded, onDockConfigSynced],
-  );
+  const runPreset = useCallback((operation: () => Promise<SeasonsState>, done?: () => void, failed?: () => void) => {
+    presetRequests.current++;
+    setSwitching(true);
+    setNotice("");
+    writes.current = flushDriftSave().then(async (ok) => {
+      try {
+        if (!ok) return false;
+        const saved = await operation();
+        if (presetRequests.current === 1) applyLoaded(saved);
+        synced.current();
+        done?.();
+      } catch (err) {
+        if (failed) failed();
+        else setError(String(err));
+      } finally {
+        if (--presetRequests.current === 0) setSwitching(false);
+      }
+      return true;
+    });
+  }, [applyLoaded, flushDriftSave]);
+
+  const choosePreset = (id: string) => runPreset(() => applySeasonPreset(id));
 
   const handleSaveCustom = useCallback(() => {
     if (!state) return;
@@ -254,30 +278,13 @@ export function SeasonsSection({ t, onDockConfigSynced, onSeasonVisualChange }: 
       id: trimmed.toLowerCase().replace(/[^a-z0-9_-]+/g, "-"),
       name: trimmed,
     };
-    saveCustomSeasonPreset(custom)
-      .then((saved) => {
-        applyLoaded(saved);
-        setPresetName("");
-        setNotice(t.seasonsSavedNotice);
-        onDockConfigSynced();
-      })
-      .catch((err) => {
-        logError("save custom preset")(err);
-        setError(String(err));
-      });
-  }, [applyLoaded, onDockConfigSynced, presetName, state, t.seasonsSavedNotice]);
+    runPreset(() => saveCustomSeasonPreset(custom), () => {
+      setPresetName("");
+      setNotice(t.seasonsSavedNotice);
+    });
+  }, [runPreset, presetName, state, t.seasonsSavedNotice]);
 
-  const handleDeleteCustom = useCallback(
-    (id: string) => {
-      deleteCustomSeasonPreset(id)
-        .then((saved) => applyLoaded(saved))
-        .catch((err) => {
-          logError("delete custom preset")(err);
-          setError(String(err));
-        });
-    },
-    [applyLoaded],
-  );
+  const handleDeleteCustom = (id: string) => runPreset(() => deleteCustomSeasonPreset(id));
 
   const handleExportJson = useCallback(() => {
     if (!state) return;
@@ -293,16 +300,12 @@ export function SeasonsSection({ t, onDockConfigSynced, onSeasonVisualChange }: 
   const handleImportJson = useCallback(() => {
     setImportError(false);
     setNotice("");
-    importCustomSeasonJson(importText)
-      .then((saved) => {
-        applyLoaded(saved);
-        setImportText("");
-        setImportOpen(false);
-        setNotice(t.seasonsImportDone);
-        onDockConfigSynced();
-      })
-      .catch(() => setImportError(true));
-  }, [applyLoaded, importText, onDockConfigSynced, t.seasonsImportDone]);
+    runPreset(() => importCustomSeasonJson(importText), () => {
+      setImportText("");
+      setImportOpen(false);
+      setNotice(t.seasonsImportDone);
+    }, () => setImportError(true));
+  }, [runPreset, importText, t.seasonsImportDone]);
 
   if (!state) {
     return (
@@ -315,6 +318,32 @@ export function SeasonsSection({ t, onDockConfigSynced, onSeasonVisualChange }: 
   const { settings, builtins, customPresets, cursorsAvailable } = state;
   const active = settings.active;
   const autopilot = settings.autopilot;
+  const tuning = { ...defaultMascotConfig, ...settings.mascotConfig };
+  const updateMascot = (patch: Partial<MascotConfig>, immediate = true) => updateSettings(
+    (cur) => ({ ...cur, mascotConfig: { ...defaultMascotConfig, ...cur.mascotConfig, ...patch } }), false, immediate,
+  );
+  const hasMascot = active.mascot !== "none";
+  const toggleFx = (enabled: boolean) => {
+    // Resume the selected season, including mascot-only configurations.
+    // The Off preset has no effects to restart, so restore the last selection.
+    if (enabled && active.particleMode === "none" && !hasMascot && !active.garland && !active.aurora && !active.countdown) {
+      const last = previousSeason.current;
+      const available = [...builtins, ...customPresets].some((p) => p.id === last);
+      const month = new Date().getMonth();
+      const calendar = ["winter", "spring", "summer", "autumn"][Math.floor(((month + 1) % 12) / 3)];
+      choosePreset(last && available ? last : calendar);
+      return;
+    }
+    updateSettings((cur) => ({ ...cur, fxEnabled: enabled }), false, true);
+  };
+  const particles = settings.fxEnabled && active.intensity > 0 ? active.particleMode : "none";
+  const auraOptions = [
+    { value: "holiday", label: t.auraHoliday },
+    { value: "frost", label: t.auraFrost },
+    { value: "gold", label: t.auraGold },
+    { value: "aurora", label: t.auraAurora },
+    { value: "sakura", label: t.auraSakura },
+  ] as const;
 
   const modeOptions: readonly { value: ParticleMode; label: string }[] = [
     { value: "snow", label: t.seasonsModeSnow },
@@ -341,7 +370,7 @@ export function SeasonsSection({ t, onDockConfigSynced, onSeasonVisualChange }: 
     { value: "auto", label: t.themeAuto },
   ];
 
-  const activeVisual = SEASON_VISUALS[settings.activeSeason.toLowerCase()] ?? SEASON_VISUALS.winter;
+  const activeVisual = SEASON_VISUALS[seasonThemeFor(settings)];
   const activeMascotLabel = mascotOptions.find((m) => m.value === active.mascot)?.label ?? t.seasonsMascotNone;
 
   return (
@@ -353,25 +382,29 @@ export function SeasonsSection({ t, onDockConfigSynced, onSeasonVisualChange }: 
           "--hero-accent": activeVisual.accent,
         } as React.CSSProperties}
       >
-        <div className="season-hero-particles" aria-hidden="true">
+        <div className="season-hero-particles" data-mode={particles} key={particles} aria-hidden="true">
           <i /><i /><i /><i /><i /><i />
         </div>
         <div className="season-hero-content">
-          <span className="season-hero-emblem" aria-hidden="true">{activeVisual.badge}</span>
+          <span className="season-hero-emblem" data-live={settings.fxEnabled} aria-hidden="true">
+            {hasMascot ? <SeasonSprite kind={active.mascot} tempo={tuning.speed} /> : activeVisual.badge}
+          </span>
           <div className="season-hero-text">
             <strong>{seasonLabel(t, active)}</strong>
-            <span>{activeMascotLabel} · {active.intensity}%</span>
+            <span>{activeMascotLabel}{particles !== "none" && ` · ${active.intensity}%`}</span>
           </div>
           <div className="season-hero-pills">
             <button
               type="button"
+              aria-pressed={settings.fxEnabled}
               className={settings.fxEnabled ? "hero-pill hero-pill-on" : "hero-pill"}
-              onClick={() => updateSettings((cur) => ({ ...cur, fxEnabled: !cur.fxEnabled }), false, true)}
+              onClick={() => toggleFx(!settings.fxEnabled)}
             >
               {settings.fxEnabled ? t.seasonsHeroFxOn : t.seasonsHeroFxOff}
             </button>
             <button
               type="button"
+              aria-pressed={settings.showInScreenshots}
               className={settings.showInScreenshots ? "hero-pill hero-pill-on" : "hero-pill"}
               onClick={() => updateSettings((cur) => ({ ...cur, showInScreenshots: !cur.showInScreenshots }), false, true)}
             >
@@ -393,12 +426,13 @@ export function SeasonsSection({ t, onDockConfigSynced, onSeasonVisualChange }: 
                 type="button"
                 role="radio"
                 aria-checked={selected}
+                title={seasonDetail(t, preset)}
                 className={selected ? "season-card season-card-active" : "season-card"}
                 style={{ "--season-accent": visual.accent } as React.CSSProperties}
                 onClick={() => choosePreset(preset.id)}
               >
                 <span className="season-banner" style={{ background: visual.gradient }}>
-                  <span className="season-badge" aria-hidden="true">{visual.badge}</span>
+                  <SeasonSprite kind={preset.mascot} />
                 </span>
                 <span className="season-card-meta">
                   <strong>{seasonLabel(t, preset)}</strong>
@@ -471,19 +505,7 @@ export function SeasonsSection({ t, onDockConfigSynced, onSeasonVisualChange }: 
           <Toggle
             label={t.seasonsFxEnabled}
             checked={settings.fxEnabled}
-            onChange={(fxEnabled) =>
-              updateSettings(
-                (cur) => ({
-                  ...cur,
-                  fxEnabled,
-                  active: fxEnabled && cur.active.particleMode === "none"
-                    ? { ...cur.active, particleMode: "snow", intensity: Math.max(cur.active.intensity, 45) }
-                    : cur.active,
-                }),
-                false,
-                true,
-              )
-            }
+            onChange={toggleFx}
           />
         </Row>
 
@@ -523,7 +545,7 @@ export function SeasonsSection({ t, onDockConfigSynced, onSeasonVisualChange }: 
           />
         </SubRow>
 
-        <SubRow label={t.seasonsMeltSnow} hint={t.seasonsMeltSnowHint} open={settings.fxEnabled && active.particleMode !== "none"}>
+        <SubRow label={t.seasonsMeltSnow} hint={t.seasonsMeltSnowHint} open={particles === "snow"}>
           <Toggle
             label={t.seasonsMeltSnow}
             checked={active.meltSnow}
@@ -580,6 +602,33 @@ export function SeasonsSection({ t, onDockConfigSynced, onSeasonVisualChange }: 
           />
         </Row>
 
+        <SubRow label={t.mascotScale} open={hasMascot}>
+          <Slider label={t.mascotScale} min={65} max={150} unit="%" value={tuning.scale}
+            onChange={(scale) => updateMascot({ scale }, false)} />
+        </SubRow>
+        <SubRow label={t.mascotTempo} open={hasMascot}>
+          <Slider label={t.mascotTempo} min={50} max={160} unit="%" value={tuning.speed}
+            onChange={(speed) => updateMascot({ speed }, false)} />
+        </SubRow>
+        <SubRow label={t.mascotAura} open={hasMascot}>
+          <Toggle label={t.mascotAura} checked={tuning.magicAura} onChange={(magicAura) => updateMascot({ magicAura })} />
+        </SubRow>
+        <SubRow label={t.mascotPalette} open={hasMascot && tuning.magicAura}>
+          <div className="aura-picker" data-palette={tuning.auraStyle}>
+            <Select<AuraStyle> label={t.mascotPalette} options={auraOptions} value={tuning.auraStyle}
+              onChange={(auraStyle) => updateMascot({ auraStyle })} />
+          </div>
+        </SubRow>
+        {([
+          ["speechBubbles", t.mascotSpeech],
+          ["snowballRoll", t.mascotRoll],
+          ["sleighFlights", t.mascotFlights],
+        ] as const).map(([key, label]) => (
+          <SubRow key={key} label={label} open={active.mascot === "santa"}>
+            <Toggle label={label} checked={tuning[key]} onChange={(value) => updateMascot({ [key]: value })} />
+          </SubRow>
+        ))}
+
         <SubRow
           label={t.seasonsInteractiveSnowballs}
           hint={t.seasonsInteractiveSnowballsHint}
@@ -628,7 +677,7 @@ export function SeasonsSection({ t, onDockConfigSynced, onSeasonVisualChange }: 
           />
         </Row>
 
-        <Row label={t.seasonsCountdown} hint={t.seasonsCountdownHint}>
+        {seasonThemeFor(settings) === "winter" && <Row label={t.seasonsCountdown} hint={t.seasonsCountdownHint}>
           <Toggle
             label={t.seasonsCountdown}
             checked={active.countdown}
@@ -644,7 +693,7 @@ export function SeasonsSection({ t, onDockConfigSynced, onSeasonVisualChange }: 
               )
             }
           />
-        </Row>
+        </Row>}
       </Card>
 
       <Card title={t.seasonsGroupHarmony}>

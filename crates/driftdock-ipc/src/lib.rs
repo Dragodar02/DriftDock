@@ -24,6 +24,20 @@ use windows::core::w;
 pub const BRIDGE_MAGIC: u32 = 0x4452_4654; // "DRFT"
 pub const BRIDGE_VERSION: u32 = 2;
 
+/// Avoid starting a new process for each settings slider sample. The FX
+/// process still owns the single-instance check if two launches race.
+#[cfg(windows)]
+pub fn fx_running() -> bool {
+    use windows::Win32::System::Threading::{OpenMutexW, SYNCHRONIZATION_SYNCHRONIZE};
+    unsafe {
+        let Ok(handle) = OpenMutexW(SYNCHRONIZATION_SYNCHRONIZE, false, w!("Local\\DriftDockFx")) else {
+            return false;
+        };
+        let _ = CloseHandle(handle);
+        true
+    }
+}
+
 /// Compact weather codes streamed over IPC from `apps/dock` to `apps/fx` for Live Weather Sync.
 pub const WEATHER_NONE: u8 = 0;
 pub const WEATHER_CLEAR: u8 = 1;
@@ -102,7 +116,7 @@ impl SeasonPreset {
             id: "winter".into(),
             name: "Winter".into(),
             dock_appearance: "liquidGlass".into(),
-            apply_icon_tint: true,
+            apply_icon_tint: false,
             icon_tint: "#7DD3FC".into(),
             particle_mode: ParticleMode::Snow,
             intensity: 55,
@@ -125,7 +139,7 @@ impl SeasonPreset {
             id: "autumn".into(),
             name: "Autumn".into(),
             dock_appearance: "frosted".into(),
-            apply_icon_tint: true,
+            apply_icon_tint: false,
             icon_tint: "#F59E0B".into(),
             particle_mode: ParticleMode::Autumn,
             intensity: 50,
@@ -148,7 +162,7 @@ impl SeasonPreset {
             id: "spring".into(),
             name: "Spring".into(),
             dock_appearance: "liquidGlass".into(),
-            apply_icon_tint: true,
+            apply_icon_tint: false,
             icon_tint: "#F9A8D4".into(),
             particle_mode: ParticleMode::Blossom,
             intensity: 45,
@@ -171,7 +185,7 @@ impl SeasonPreset {
             id: "summer".into(),
             name: "Summer".into(),
             dock_appearance: "clear".into(),
-            apply_icon_tint: true,
+            apply_icon_tint: false,
             icon_tint: "#38BDF8".into(),
             particle_mode: ParticleMode::Rain,
             intensity: 35,
@@ -292,6 +306,52 @@ impl Default for AutopilotConfig {
     }
 }
 
+/// Extensible mascot appearance & behavior customization (works across all built-in and future characters).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct MascotConfig {
+    /// Character visual scale in percent (`65..=150`, default `100`).
+    pub scale: u32,
+    /// Movement and animation tempo in percent (`50..=160`, default `100`).
+    pub speed: u32,
+    /// Render twinkling magical stars & soft halo behind the active mascot.
+    pub magic_aura: bool,
+    /// Star aura palette id: `"holiday"`, `"frost"`, `"gold"`, `"aurora"`, `"sakura"`.
+    pub aura_style: String,
+    /// Show lightweight speech bubbles above mascots that support them.
+    pub speech_bubbles: bool,
+    /// Allow Santa's high-speed sprint -> rolling snowball -> explosive pop animation.
+    pub snowball_roll: bool,
+    /// Allow Santa's reindeer sleigh trips up to the top menu bar.
+    pub sleigh_flights: bool,
+}
+
+impl Default for MascotConfig {
+    fn default() -> Self {
+        Self {
+            scale: 100,
+            speed: 100,
+            magic_aura: true,
+            aura_style: "holiday".into(),
+            speech_bubbles: true,
+            snowball_roll: true,
+            sleigh_flights: true,
+        }
+    }
+}
+
+/// Maps `MascotConfig::aura_style` to a compact shader palette code (`0..=4`).
+#[must_use]
+pub fn aura_style_index(style: &str) -> u8 {
+    match style.trim().to_ascii_lowercase().as_str() {
+        "frost" => 1,
+        "gold" => 2,
+        "aurora" => 3,
+        "sakura" => 4,
+        _ => 0,
+    }
+}
+
 /// Master persisted DriftDock settings stored at `%APPDATA%\DriftDock\settings.json`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -301,6 +361,8 @@ pub struct DriftDockSettings {
     pub active_season: String,
     pub active: SeasonPreset,
     pub autopilot: AutopilotConfig,
+    /// Extensible character customization (size, speed, star aura style, speech & actions).
+    pub mascot_config: MascotConfig,
     /// Optional explicit UI language override ("auto", "uk", "en", "pl", "ru", "de").
     pub language: String,
     /// Automatically choose Winter / Spring / Summer / Autumn by calendar month.
@@ -323,6 +385,7 @@ impl Default for DriftDockSettings {
             active_season: "winter".into(),
             active: SeasonPreset::winter(),
             autopilot: AutopilotConfig::default(),
+            mascot_config: MascotConfig::default(),
             language: "auto".into(),
             auto_season: false,
             weather_sync: false,
@@ -388,8 +451,18 @@ pub const fn weather_override_mode(condition: u8, fallback: ParticleMode) -> Par
 
 impl DriftDockSettings {
     /// Selects a built-in or custom preset by id and increments revision.
-    pub fn apply_preset(&mut self, preset: SeasonPreset) {
-        self.fx_enabled = preset.id != "off" && (preset.particle_mode != ParticleMode::None || preset.mascot != MascotKind::None || preset.garland || preset.aurora || preset.countdown);
+    /// Preserves the user's `apply_icon_tint` opt-in when switching built-in seasons so custom icons stay untouched.
+    pub fn apply_preset(&mut self, mut preset: SeasonPreset) {
+        let is_builtin = matches!(preset.id.as_str(), "winter" | "autumn" | "spring" | "summer");
+        if is_builtin {
+            preset.apply_icon_tint = self.active.apply_icon_tint;
+        }
+        self.fx_enabled = preset.id != "off"
+            && (preset.particle_mode != ParticleMode::None
+                || preset.mascot != MascotKind::None
+                || preset.garland
+                || preset.aurora
+                || preset.countdown);
         self.active_season = preset.id.clone();
         self.active = preset;
         self.revision = self.revision.saturating_add(1);
@@ -524,7 +597,8 @@ pub struct BridgeSnapshot {
     pub weather_condition: u8,
     pub weather_is_night: u8,
     pub season_palette: u8,
-    pub _pad: [u8; 2],
+    /// Magnifier radius in DIPs; older v2 writers left these two bytes zero.
+    pub hover_radius_dip: u16,
 }
 
 pub const BRIDGE_FLAG_DOCK_EXPANDED: u32 = 1 << 0;
@@ -674,6 +748,23 @@ mod tests {
         assert_eq!(weather_override_mode(WEATHER_SNOW, ParticleMode::Autumn), ParticleMode::Snow);
         assert_eq!(weather_override_mode(WEATHER_RAIN, ParticleMode::Snow), ParticleMode::Rain);
         assert_eq!(weather_override_mode(WEATHER_CLEAR, ParticleMode::Blossom), ParticleMode::Blossom);
+    }
+
+    #[test]
+    fn old_settings_and_season_changes_keep_mascot_preferences() {
+        let mut cfg: DriftDockSettings = serde_json::from_str(r#"{"revision":7}"#).unwrap();
+        assert_eq!(cfg.mascot_config, MascotConfig::default());
+        cfg.mascot_config.speed = 125;
+        cfg.mascot_config.aura_style = "sakura".into();
+        cfg.active.apply_icon_tint = true;
+        for preset in [SeasonPreset::spring(), SeasonPreset::summer(), SeasonPreset::autumn(), SeasonPreset::winter()] {
+            cfg.apply_preset(preset);
+            assert!(cfg.active.apply_icon_tint);
+            assert_eq!(cfg.mascot_config.speed, 125);
+            assert_eq!(aura_style_index(&cfg.mascot_config.aura_style), 4);
+        }
+        let json = serde_json::to_value(&cfg).unwrap();
+        assert_eq!(json["mascotConfig"]["auraStyle"], "sakura");
     }
 
     #[test]

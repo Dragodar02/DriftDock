@@ -3,7 +3,7 @@
 
 use driftdock_ipc::MascotKind;
 
-use crate::santa::{DockZone, SantaInput, SpriteDraw};
+use crate::santa::{AuraDraw, DockZone, MascotTuning, SantaInput, SpriteDraw, dock_wave, inset_span};
 
 pub const SEASONAL_FRAME_W: u32 = 40;
 pub const SEASONAL_FRAME_H: u32 = 44;
@@ -30,6 +30,7 @@ enum Mood {
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct SeasonalMascotOut {
+    pub aura: Option<AuraDraw>,
     pub draw: Option<(MascotKind, SpriteDraw)>,
     pub firework: Option<(f32, f32)>,
     pub lively: bool,
@@ -49,8 +50,14 @@ pub struct SeasonalMascot {
     scratch_energy: f32,
     last_cursor_x: Option<f32>,
     last_cursor_dir: f32,
-    prev_hover_lift: f32,
+    wave_armed: bool,
+    landing: f32,
     last_click_ago: f32,
+    aura_intensity: f32,
+    aura_burst: f32,
+    aura_timer: f32,
+    aura_active: f32,
+    tuning: MascotTuning,
 }
 
 impl SeasonalMascot {
@@ -69,9 +76,19 @@ impl SeasonalMascot {
             scratch_energy: 0.0,
             last_cursor_x: None,
             last_cursor_dir: 0.0,
-            prev_hover_lift: 0.0,
+            wave_armed: true,
+            landing: 0.0,
             last_click_ago: 9.0,
+            aura_intensity: 0.0,
+            aura_burst: 0.0,
+            aura_timer: 5.5,
+            aura_active: 0.0,
+            tuning: MascotTuning::default(),
         }
+    }
+
+    pub fn set_tuning(&mut self, tuning: MascotTuning) {
+        self.tuning = tuning;
     }
 
     fn next_f32(&mut self) -> f32 {
@@ -98,51 +115,57 @@ impl SeasonalMascot {
         let Some(zone) = dock else {
             return SeasonalMascotOut::default();
         };
-        let min_x = zone.left + 36.0;
-        let max_x = (zone.right - 36.0).max(min_x + 1.0);
+        let scale = self.tuning.scale.clamp(0.65, 1.50);
+        let (min_x, max_x) = inset_span(zone.left, zone.right, 26.0 * scale + 10.0);
         if !self.initialized {
             self.x = (min_x + max_x) * 0.5;
             self.initialized = true;
         }
         self.x = self.x.clamp(min_x, max_x);
 
-        let dt = dt.clamp(0.001, 0.05);
+        let real_dt = dt.clamp(0.0, 0.05);
+        let dt = real_dt * self.tuning.speed.clamp(0.5, 1.6);
+        self.landing *= (-dt * 16.0).exp();
         self.anim += dt;
         self.mood_timer -= dt;
-        self.last_click_ago = (self.last_click_ago + dt).min(9.0);
-        self.scratch_energy = (self.scratch_energy - dt * 1.4).max(0.0);
+        self.last_click_ago = (self.last_click_ago + real_dt).min(9.0);
+        self.scratch_energy = (self.scratch_energy - real_dt * 1.4).max(0.0);
+        self.aura_burst = (self.aura_burst - dt * 0.85).max(0.0);
 
         let mut firework = None;
 
-        // Compute dock hover wave lift under mascot
-        let mut hover_lift = 0.0_f32;
-        if dock_hover[1] > 0.01 && dock_hover[2] > 0.1 {
-            let d = (self.x - dock_hover[0]) / 88.0;
-            hover_lift = dock_hover[1] * dock_hover[2] * (-d * d).exp();
+        // Use the glass edge profile, with hysteresis so a hovering
+        // pointer cannot keep re-triggering jumps near the threshold.
+        let (hover_lift, _) = dock_wave(self.x, dock_hover);
+        if hover_lift < 4.0 {
+            self.wave_armed = true;
+        } else if hover_lift > 10.0 && self.wave_armed {
+            self.wave_armed = false;
+            if self.y_off <= 0.0 && matches!(self.mood, Mood::Walk | Mood::Rest) {
+                self.mood = Mood::Jump;
+                self.mood_timer = 0.72;
+                self.vy = 165.0;
+            }
         }
-        if hover_lift > 10.0 && self.prev_hover_lift <= 10.0 && self.y_off <= 1.0 {
-            self.mood = Mood::Jump;
-            self.mood_timer = 0.72;
-            self.vy = 165.0;
-        }
-        self.prev_hover_lift = hover_lift;
 
         // Cursor hit-testing (click, double-click within 0.45s, brush petting)
         let mascot_y = zone.top + hover_lift + self.y_off;
         if let Some((cx, cy)) = cursor {
-            let hit = (cx - self.x).abs() <= 28.0 && cy >= mascot_y - 4.0 && cy <= mascot_y + 56.0;
+            let hit = (cx - self.x).abs() <= 28.0 * scale && cy >= mascot_y - 4.0 && cy <= mascot_y + 56.0 * scale;
             if hit {
                 if input.left_clicked {
                     if self.last_click_ago <= 0.45 {
                         self.mood = Mood::Dance;
                         self.mood_timer = 3.2;
                         self.vy = 195.0;
-                        firework = Some((self.x, mascot_y + 42.0));
+                        firework = Some((self.x, mascot_y + 42.0 * scale));
+                        self.aura_burst = 1.0;
                         self.last_click_ago = 9.0;
                     } else {
                         self.mood = Mood::Dance;
                         self.mood_timer = 2.6;
                         self.vy = 145.0;
+                        self.aura_burst = 0.75;
                         self.last_click_ago = 0.0;
                     }
                 } else if let Some(prev_x) = self.last_cursor_x {
@@ -169,9 +192,10 @@ impl SeasonalMascot {
 
         // Physics for joyful hops
         if self.y_off > 0.0 || self.vy > 0.0 {
-            self.y_off += self.vy * dt;
+            self.y_off += (self.vy - 260.0 * dt) * dt;
             self.vy -= 520.0 * dt;
             if self.y_off <= 0.0 {
+                self.landing = (-self.vy / 180.0).clamp(0.0, 1.0);
                 self.y_off = 0.0;
                 self.vy = 0.0;
             }
@@ -186,7 +210,7 @@ impl SeasonalMascot {
                     MascotKind::Frog => 38.0,
                     _ => 36.0,
                 };
-                self.x += self.facing * speed * dt;
+                self.x = (self.x + self.facing * speed * dt).clamp(min_x, max_x);
                 if self.x <= min_x + 2.0 {
                     self.facing = 1.0;
                 } else if self.x >= max_x - 2.0 {
@@ -233,26 +257,72 @@ impl SeasonalMascot {
             Mood::Dance => if ((self.anim * 5.0) as u32) % 2 == 0 { 7 } else { 4 },
         };
 
-        let angle = if self.mood == Mood::Dance {
-            (self.anim * 8.0).sin() * 0.08
-        } else {
-            0.0
+        let (lift, slope) = dock_wave(self.x, dock_hover);
+        let grounded = (1.0 - self.y_off / 8.0).clamp(0.0, 1.0);
+        let sway = match self.mood {
+            Mood::Dance => (self.anim * 8.0).sin() * 0.08,
+            Mood::Petted => (self.anim * 6.0).sin() * 0.045,
+            _ => 0.0,
         };
-
+        let breathe = if self.mood == Mood::Rest { 0.015 * (self.anim * 3.2).sin() } else { 0.0 };
+        let stretch = 1.0 + breathe + 0.035 * (self.vy / 180.0).clamp(0.0, 1.0) - 0.085 * self.landing;
         let draw = SpriteDraw {
             x: self.x,
-            y: zone.top + hover_lift + self.y_off - 3.0,
-            width: 52.0,
-            height: 57.0,
+            y: zone.top + lift + self.y_off - 3.0 * scale,
+            width: 52.0 * scale / stretch,
+            height: 57.0 * scale * stretch,
             frame,
             flip_x: self.facing < 0.0,
-            angle,
+            angle: sway + slope.atan() * 0.45 * grounded,
+        };
+
+        let aura = if self.tuning.magic_aura {
+            if self.aura_active > 0.0 {
+                self.aura_active = (self.aura_active - dt).max(0.0);
+            } else {
+                self.aura_timer -= dt;
+                if self.aura_timer <= 0.0 {
+                    self.aura_active = 3.8;
+                    self.aura_timer = 14.0 + self.next_f32() * 9.0;
+                }
+            }
+            let target = if self.aura_burst > 0.08 {
+                1.0
+            } else if matches!(self.mood, Mood::Dance | Mood::Petted) {
+                0.86
+            } else if self.aura_active > 0.0 {
+                0.70
+            } else {
+                0.0
+            };
+            let rate = if target > self.aura_intensity { 3.2 } else { 1.7 };
+            self.aura_intensity += (target - self.aura_intensity) * (1.0 - (-dt * rate).exp());
+            if self.aura_intensity > 0.01 {
+                let sz = 120.0 * scale;
+                Some(AuraDraw {
+                    x: draw.x,
+                    y: draw.y - sz * 0.22,
+                    width: sz * 1.12,
+                    height: sz,
+                    intensity: self.aura_intensity,
+                    burst: self.aura_burst,
+                    seed: 7.3,
+                    palette: self.tuning.aura_palette,
+                })
+            } else {
+                None
+            }
+        } else {
+            self.aura_intensity = 0.0;
+            self.aura_burst = 0.0;
+            None
         };
 
         SeasonalMascotOut {
+            aura,
             draw: Some((kind, draw)),
             firework,
-            lively: !matches!(self.mood, Mood::Rest),
+            lively: !matches!(self.mood, Mood::Rest) || self.y_off > 0.0 || aura.is_some(),
             dirty: true,
         }
     }
@@ -264,6 +334,28 @@ mod tests {
 
     fn zone() -> DockZone {
         DockZone { left: 200.0, right: 1000.0, top: 84.0 }
+    }
+
+    #[test]
+    fn mascot_follows_glass_and_keeps_real_time_clicks_at_any_speed() {
+        for speed in [0.5, 1.6] {
+            let mut m = SeasonalMascot::new(1);
+            m.set_tuning(MascotTuning { speed, scale: 1.5, aura_palette: 4, ..Default::default() });
+            let narrow = Some(DockZone { left: 152.0, right: 232.0, top: 72.0 });
+            let wave = [142.0, 0.5, 24.0, 100.0];
+            let out = m.step(MascotKind::Cat, 0.016, narrow, wave, None, false, SantaInput::default());
+            let sprite = out.draw.unwrap().1;
+            assert_eq!((sprite.x, sprite.y, sprite.width), (192.0, 73.5, 78.0));
+            for i in 0..=7 {
+                let click = SantaInput { left_clicked: i == 0 || i == 7, ..Default::default() };
+                let out = m.step(MascotKind::Cat, 0.05, narrow, wave, Some((225.0, 145.0)), false, click);
+                assert_eq!(out.firework.is_some(), i == 7);
+                assert_eq!(out.aura.unwrap().palette, 4);
+            }
+            m.set_tuning(MascotTuning { magic_aura: false, ..Default::default() });
+            let out = m.step(MascotKind::Cat, 0.016, narrow, wave, None, false, SantaInput::default());
+            assert!(out.aura.is_none());
+        }
     }
 
     #[test]

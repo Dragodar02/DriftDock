@@ -18,7 +18,7 @@
   <img src="https://img.shields.io/badge/Languages-UK%20%C2%B7%20PL%20%C2%B7%20EN%20%C2%B7%20RU%20%C2%B7%20DE-38BDF8?style=flat-square" alt="5 Languages" />
   <img src="https://img.shields.io/badge/License-PolyForm%20Noncommercial%201.0-6366F1?style=flat-square" alt="PolyForm Noncommercial 1.0" />
   <a href="https://github.com/Dragodar02/DriftDock/releases/latest">
-    <img src="https://img.shields.io/badge/Release-v1.3.0-10B981?style=flat-square" alt="v1.3.0" />
+    <img src="https://img.shields.io/badge/Version-v1.4.0-10B981?style=flat-square" alt="v1.4.0" />
   </a>
 </p>
 
@@ -70,7 +70,11 @@ No personal icon packs required: DriftDock applies a **universal seasonal Liquid
 
 ### Interactive Seasonal Mascots
 
-Every built-in season has its own animated pixel-art mascot walking along the Dock:
+In **Settings → Seasons & FX**, select a season and adjust mascot size (65–150%), movement speed (50–160%) and glow colors. Changes apply while DriftDock runs. Santa has separate controls for speech, rolling snowballs and sleigh flights.
+
+Switching away from snow clears the white layer from the glass while keeping fallen petals and leaves. Turn off **Live Weather Sync** to keep precipitation tied to your selected season.
+
+Every built-in season has its own animated pixel-art mascot walking along the Dock.
 
 | Action | Reaction |
 | :--- | :--- |
@@ -83,7 +87,7 @@ Every built-in season has its own animated pixel-art mascot walking along the Do
 
 ### Quick Install (Windows 10 / 11 x64)
 
-1. Download **`DriftDock-v1.3.0-win64.zip`** from [**Releases**](https://github.com/Dragodar02/DriftDock/releases/latest) and extract it.
+1. Extract **`DriftDock-v1.4.0-win64.zip`** to a new folder. Published versions are available under [Releases](https://github.com/Dragodar02/DriftDock/releases).
 2. Double-click **`Install.bat`** (no Administrator privileges required).
    - Installs into `%LOCALAPPDATA%\Programs\DriftDock`.
    - Registers an instant user-level Logon Scheduled Task (no 15–20s Windows `Run` startup delay).
@@ -150,7 +154,10 @@ Because the combined distribution includes modules derived from Snowhush, **Drif
 
 Не потребує персональних паків іконок: **універсальне сезонне тонування Liquid Glass** автоматично підлаштовує іконки *будь-яких* встановлених програм під обрану пору року.
 
-### Головні можливості v1.3.0
+### Головні можливості v1.4.0
+
+- **Рух персонажів.** У розділі «Сезони та ефекти» можна змінювати розмір (65–150 %), швидкість (50–160 %) і колір сяйва. Персонажі рухаються вздовж краю скла й реагують на збільшення іконок. Для Діда Мороза окремо вмикаються репліки, перекати та польоти на санях.
+- **Зміна сезону.** Після переходу зі снігу на дощ, пелюстки або листя сніг на панелі зникає. Щоб опади завжди відповідали вибраному сезону, вимкніть «Погода за вікном».
 
 - **Снігова куля Діда Мороза + магічні зірочки на фоні:** розганяючись на максимальній швидкості по доку, Дід Мороз перетворюється на снігову кульку, реально збирає сніг із панелі й росте, а під кінець лопається з розльотом снігу навколо; на фоні періодично мерехтять святкові зірочки.
 - **Тільки на основному екрані (`primaryMonitorOnly`):** перемикач у налаштуваннях, що прибирає сніг, замети й ялинку з додаткових моніторів (економить GPU й тримає другий екран повністю чистим).
@@ -171,7 +178,7 @@ Because the combined distribution includes modules derived from Snowhush, **Drif
 
 ### Встановлення за 1 клік
 
-1. Завантажте **`DriftDock-v1.3.0-win64.zip`** із розділу [**Releases**](https://github.com/Dragodar02/DriftDock/releases/latest) і розпакуйте.
+1. Розпакуйте **`DriftDock-v1.4.0-win64.zip`** в окрему папку. Опубліковані версії є в розділі [Releases](https://github.com/Dragodar02/DriftDock/releases).
 2. Запустіть **`Install.bat`** (права адміністратора не потрібні).
 3. ПКМ по панелі → **Сезон DriftDock** або відкрийте **Налаштування → Сезони та ефекти**.
 4. Повне видалення з відновленням курсорів і автозапуску — запуск **`Uninstall.bat`**.

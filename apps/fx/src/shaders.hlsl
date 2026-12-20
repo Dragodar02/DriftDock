@@ -1340,13 +1340,16 @@ SignOut santaVertex(uint vid : SV_VertexID) {
     float2 world = signAnchor + pivot + float2(local.x * c - local.y * s, local.x * s + local.y * c);
     SignOut o;
     o.position = float4((world + shake.xy) / viewSize * 2.0 - 1.0, 0.0, 1.0);
-    o.uv = float2(lerp(signSpan.x, signSpan.y, corner.x), 1.0 - corner.y);
+    // Keep procedural effects on the full quad. They use signSpan for
+    // animation parameters, not UVs (e.g. roll angle can be negative).
+    o.uv = float2(corner.x, 1.0 - corner.y);
     o.world = world;
     return o;
 }
 
 float4 santaFragment(SignOut i) : SV_Target {
-    float4 color = picture.Sample(clamped, i.uv);
+    float2 atlasUV = float2(lerp(signSpan.x, signSpan.y, i.uv.x), i.uv.y);
+    float4 color = picture.Sample(clamped, atlasUV);
     if (color.a <= 0.01) discard;
     color.rgb *= lerp(float3(1.0, 1.0, 1.0), light.rgb, 0.35);
     return color;
@@ -1556,14 +1559,16 @@ float4 pumpkinFragment(PumpkinOut i) : SV_Target {
     return color + float4(candle * halo, halo) * (1.0 - color.a);
 }
 
-// Twinkling holiday stars and gentle magic frosted halo rendered behind Santa during festive actions,
+// Twinkling holiday stars and gentle magic frosted halo rendered behind any mascot during festive actions,
 // snowball charge/pop bursts, and occasional cozy ambient sparkles.
-// Placement fields: signSpan.x = master intensity (0..1), signSpan.y = style/burst boost (0..1), signGround = phase seed.
+// Placement fields: signSpan.x = master intensity (0..1), signSpan.y = style/burst boost (0..1),
+// signGround = palette * 100.0 + phase seed (0=Holiday, 1=Frost, 2=Gold, 3=Aurora, 4=Sakura).
 float4 santaAuraFragment(SignOut i) : SV_Target {
     float intensity = saturate(signSpan.x);
     if (intensity <= 0.005) discard;
     float burst = saturate(signSpan.y);
-    float seed = signGround;
+    int pal = int(floor(signGround / 100.0 + 0.01));
+    float seed = fmod(signGround, 100.0);
 
     // Quad local coords centered at (0,0) in [-1, 1]
     float2 p = float2((i.uv.x - 0.5) * 2.0, (0.5 - i.uv.y) * 2.0);
@@ -1571,13 +1576,19 @@ float4 santaAuraFragment(SignOut i) : SV_Target {
     float edgeFade = smoothstep(1.0, 0.58, length(p));
     if (edgeFade <= 0.002) discard;
 
-    // Soft airy winter-gold + icy-cyan radial halo behind Santa
+    // Soft airy radial halo tinted to the chosen mascot aura style
     float halo = exp(-r2 * (3.1 - burst * 0.9)) * (0.13 + burst * 0.14) * intensity;
-    float3 haloCol = lerp(float3(0.49, 0.83, 0.99), float3(1.00, 0.88, 0.52), 0.45 + 0.35 * sin(time * 1.4 + seed));
+    float3 hA = float3(0.49, 0.83, 0.99);
+    float3 hB = float3(1.00, 0.88, 0.52);
+    if (pal == 1) { hA = float3(0.38, 0.82, 1.00); hB = float3(0.86, 0.96, 1.00); }
+    else if (pal == 2) { hA = float3(1.00, 0.78, 0.28); hB = float3(1.00, 0.94, 0.68); }
+    else if (pal == 3) { hA = float3(0.24, 0.92, 0.68); hB = float3(0.68, 0.48, 1.00); }
+    else if (pal == 4) { hA = float3(0.98, 0.62, 0.82); hB = float3(1.00, 0.88, 0.94); }
+    float3 haloCol = lerp(hA, hB, 0.45 + 0.35 * sin(time * 1.4 + seed));
     float3 rgb = haloCol * halo;
     float alpha = halo * 0.85;
 
-    // 10 crisp animated 4-point twinkling holiday stars orbiting & floating gently around Santa
+    // 10 crisp animated 4-point twinkling holiday stars orbiting & floating gently around the mascot
     [unroll]
     for (int k = 0; k < 10; k++) {
         float fk = float(k);
@@ -1589,7 +1600,6 @@ float4 santaAuraFragment(SignOut i) : SV_Target {
         float2 center = float2(cos(ang) * rad, sin(ang) * rad * 0.82 + 0.08 + driftY);
 
         float2 d = p - center;
-        // Alternate slight star rotation so stars look lively and hand-crafted
         float rot = (k % 2 == 0) ? (time * 0.6 + fk) : (-time * 0.5 + 0.7854);
         float cr = cos(rot);
         float sr = sin(rot);
@@ -1599,17 +1609,25 @@ float4 santaAuraFragment(SignOut i) : SV_Target {
         float sz = lerp(0.11, 0.20, frac(fk * 0.61 + 0.13)) * (0.72 + 0.45 * twinkle + burst * 0.25);
         float2 s = q / max(sz, 0.01);
 
-        // Razor-crisp 4-point diamond star + sparkling bright center core
         float rayH = exp(-abs(s.x) * 2.2 - abs(s.y) * 14.0);
         float rayV = exp(-abs(s.y) * 2.2 - abs(s.x) * 14.0);
         float core = exp(-dot(s, s) * 18.0);
         float star = saturate(rayH * 0.85 + rayV * 0.85 + core * 1.25) * twinkle * intensity;
 
-        // Festive palette: champagne gold, ice cyan, starlight white, whisper of aurora lilac
         float3 scol = float3(1.00, 0.90, 0.55);
-        if (k % 4 == 1) scol = float3(0.55, 0.89, 1.00);
-        else if (k % 4 == 2) scol = float3(1.00, 0.99, 0.96);
-        else if (k % 4 == 3) scol = float3(0.86, 0.74, 1.00);
+        if (pal == 1) {
+            scol = (k % 3 == 0) ? float3(0.45, 0.88, 1.00) : (k % 3 == 1 ? float3(0.80, 0.95, 1.00) : float3(1.00, 1.00, 1.00));
+        } else if (pal == 2) {
+            scol = (k % 3 == 0) ? float3(1.00, 0.82, 0.34) : (k % 3 == 1 ? float3(1.00, 0.93, 0.65) : float3(1.00, 0.99, 0.92));
+        } else if (pal == 3) {
+            scol = (k % 3 == 0) ? float3(0.28, 0.96, 0.74) : (k % 3 == 1 ? float3(0.44, 0.82, 1.00) : float3(0.80, 0.62, 1.00));
+        } else if (pal == 4) {
+            scol = (k % 3 == 0) ? float3(1.00, 0.68, 0.86) : (k % 3 == 1 ? float3(1.00, 0.86, 0.78) : float3(1.00, 0.97, 0.99));
+        } else {
+            if (k % 4 == 1) scol = float3(0.55, 0.89, 1.00);
+            else if (k % 4 == 2) scol = float3(1.00, 0.99, 0.96);
+            else if (k % 4 == 3) scol = float3(0.86, 0.74, 1.00);
+        }
 
         float3 litStar = lerp(scol, float3(1.0, 1.0, 1.0), core * 0.75);
         rgb += litStar * star * 0.92;
@@ -1635,7 +1653,7 @@ float4 snowballFragment(SignOut i) : SV_Target {
     float ca = cos(roll);
     float sa = sin(roll);
     // q rotates with the rolling snowball; p stays in world orientation for grounded 3D lighting
-    float2 q = float2(p.x * ca - p.y * sa, p.x * sa + p.y * ca);
+    float2 q = float2(p.x * ca + p.y * sa, -p.x * sa + p.y * ca);
 
     float3 outRgb = float3(0.0, 0.0, 0.0);
     float outA = 0.0;

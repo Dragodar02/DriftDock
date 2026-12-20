@@ -2,7 +2,7 @@
   "id": "spring",
   "name": "Spring",
   "dockAppearance": "liquidGlass",
-  "applyIconTint": true,
+  "applyIconTint": false,
   "iconTint": "#F9A8D4",
   "particleMode": "blossom",
   "intensity": 45,

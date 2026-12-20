@@ -468,18 +468,47 @@ export interface AutopilotConfig {
   renderApps: string[];
 }
 
+export type AuraStyle = "holiday" | "frost" | "gold" | "aurora" | "sakura";
+
+export interface MascotConfig {
+  scale: number;
+  speed: number;
+  magicAura: boolean;
+  auraStyle: AuraStyle;
+  speechBubbles: boolean;
+  snowballRoll: boolean;
+  sleighFlights: boolean;
+}
+
+export const defaultMascotConfig: MascotConfig = {
+  scale: 100,
+  speed: 100,
+  magicAura: true,
+  auraStyle: "holiday",
+  speechBubbles: true,
+  snowballRoll: true,
+  sleighFlights: true,
+};
+
 export interface DriftDockSettings {
   revision: number;
   fxEnabled: boolean;
   activeSeason: string;
   active: SeasonPreset;
   autopilot: AutopilotConfig;
+  mascotConfig?: MascotConfig;
   language: string;
   autoSeason: boolean;
   weatherSync: boolean;
   pauseHotkeyEnabled: boolean;
   showInScreenshots: boolean;
   primaryMonitorOnly: boolean;
+}
+
+export function seasonThemeFor(settings: DriftDockSettings): string {
+  const id = settings.activeSeason.toLowerCase();
+  if (["winter", "autumn", "spring", "summer", "off"].includes(id)) return id;
+  return { snow: "winter", autumn: "autumn", blossom: "spring", rain: "summer", none: "off" }[settings.active.particleMode];
 }
 
 export interface SeasonsState {

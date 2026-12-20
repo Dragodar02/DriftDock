@@ -1356,6 +1356,13 @@ impl SnowSimulation {
         new_steps: &mut [(f32, f32)],
         splash: Option<(f32, f32)>,
     ) -> bool {
+        // A gust can keep the previous mode alive for several frames. Never
+        // rebuild its white cap on top of the incoming leaves or petals.
+        if self.intensity <= 0.0 || !self.air.modes.contains(&Mode::Snow)
+            || self.next_mode.as_ref().is_some_and(|m| !m.contains(&Mode::Snow))
+        {
+            return self.clear_dock_snow(id);
+        }
         if self.air.gust.is_some() || self.snowfall_held {
             return false;
         }
@@ -1559,6 +1566,29 @@ impl SnowSimulation {
             self.layers[li].refresh_top();
         }
         changed
+    }
+
+    /// Remove only snow. The layer also stores fallen leaves and blossom.
+    pub fn clear_dock_snow(&mut self, id: WindowId) -> bool {
+        let Some(li) = self.ids.iter().position(|&w| w == id) else {
+            return false;
+        };
+        let layer = &mut self.layers[li];
+        if layer.top <= 0.0 {
+            return false;
+        }
+        let mut cleared = false;
+        for i in 0..layer.count() {
+            if layer.heights[i] > layer.leaves[i] {
+                layer.remove_snow(layer.heights[i], i);
+                cleared = true;
+            }
+        }
+        if cleared {
+            layer.refresh_top();
+            self.restyled = true;
+        }
+        cleared
     }
 
     /// Scoops settled dock snow along Santa's giant rolling snowball path, clearing a crisp swept
@@ -3996,5 +4026,28 @@ mod dock_tests {
         let before_grains = sim.air.grains.len();
         sim.emit_snowball_pop(700.0, 90.0, 52.0);
         assert!(sim.air.grains.len() >= before_grains + 20, "snowball pop should burst physical snow lumps");
+
+        // Use the live, asynchronous switch path (including a second rapid change).
+        sim.switch_mode(Mode::Blossom, 1.0, false);
+        sim.maintain_dock_snow(DOCK_WINDOW_ID, 0.016, None, 42.0, None, &[], &mut [], None);
+        assert_eq!(sim.layers[li].top, 0.0);
+        sim.switch_mode(Mode::Rain, 1.0, false);
+        for _ in 0..240 {
+            sim.step(0.05, V2::new(0.0, 0.0));
+            sim.maintain_dock_snow(DOCK_WINDOW_ID, 0.05, None, 42.0, None, &[], &mut [], None);
+        }
+        assert_eq!(sim.layers[li].top, 0.0);
+        for mode in [Mode::Autumn, Mode::Blossom, Mode::Rain, Mode::Snow] {
+            sim.set_modes(&[mode]);
+            sim.set_intensity(if mode == Mode::Snow { 0.0 } else { 0.6 });
+            let layer = &mut sim.layers[li];
+            layer.set(0, 9.0);
+            layer.leaves[0] = 3.0;
+            layer.petals[0] = 2.0;
+            layer.refresh_top();
+            assert!(sim.maintain_dock_snow(DOCK_WINDOW_ID, 0.05, None, 42.0, None, &[], &mut [], None));
+            let layer = &sim.layers[li];
+            assert_eq!((layer.heights[0], layer.leaves[0], layer.petals[0]), (3.0, 3.0, 2.0));
+        }
     }
 }

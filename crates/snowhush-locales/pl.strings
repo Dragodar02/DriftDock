@@ -59,7 +59,7 @@
 "setup.install" = "Zainstaluj";
 "setup.newer" = "Aktualizuje {old} do {version}.";
 "setup.update" = "Aktualizuj";
-"setup.same" = "Wersja {old} jest już zainstalowana.";
+"setup.same" = "Wersja {old} jest już zainstalowana. Zainstaluj ponownie wersję {version}, aby ją naprawić.";
 "setup.reinstall" = "Przeinstaluj";
 "setup.older" = "Zastępuje {old} wersją {version}.";
 "setup.downgrade" = "Cofnij wersję";

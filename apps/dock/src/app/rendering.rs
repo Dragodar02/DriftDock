@@ -919,10 +919,16 @@ impl App {
         self.sync_weather();
         self.render_dock_mirrors()?;
         let dock_visible = visible && on_screen && self.slide.value < 0.85;
-        let rest_rect = self.stage.as_ref().map(|s| s.rest_zone);
+        // The input zone includes the pointer halo. FX needs the glass itself
+        // and the live, fitted icon metrics, even on a scaled-down dock.
+        let stage = self.stage.as_ref().filter(|s| !s.frame.edge.is_vertical());
+        let rest_rect = stage.map(|s| s.screen_rect(Rect {
+            x: 0.0, y: 0.0, width: s.layout.width, height: s.layout.height,
+        }));
         let menubar_rect = self.menubar.as_ref().and_then(crate::menubar::MenuBar::window_rect);
-        let hover_x_px = rest_rect.map_or(0.0, |r| r.left as f32 + self.cursor);
-        let max_lift = (self.config.magnified_size.saturating_sub(self.config.icon_size) as f32 * 0.55).clamp(18.0, 32.0);
+        let hover_x_px = stage.map_or(0.0, |s| s.frame.origin.0 + self.cursor);
+        let max_lift = stage.map_or(0.0, |s| (s.magnifier.max_scale - 1.0).max(0.0) * s.icon / s.scale);
+        let radius = stage.map_or(0, |s| (s.magnifier.range / s.scale).round() as u16);
         let (weather_cond, weather_night) = self.live_weather_for_bridge();
         self.drift.publish_frame(
             rest_rect,
@@ -930,6 +936,7 @@ impl App {
             hover_x_px,
             self.amount.value,
             max_lift,
+            radius,
             self.hovering,
             dock_visible,
             weather_cond,

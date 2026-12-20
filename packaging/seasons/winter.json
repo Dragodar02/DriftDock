@@ -2,7 +2,7 @@
   "id": "winter",
   "name": "Winter",
   "dockAppearance": "liquidGlass",
-  "applyIconTint": true,
+  "applyIconTint": false,
   "iconTint": "#7DD3FC",
   "particleMode": "snow",
   "intensity": 55,

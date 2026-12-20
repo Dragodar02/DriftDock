@@ -238,7 +238,7 @@ pub struct SpriteDraw {
     pub flip_x: bool,
 }
 
-/// Twinkling holiday stars and gentle frosted halo drawn behind Santa.
+/// Twinkling holiday stars and gentle frosted halo drawn behind any mascot.
 #[derive(Clone, Copy, Debug)]
 pub struct AuraDraw {
     pub x: f32,
@@ -248,6 +248,33 @@ pub struct AuraDraw {
     pub intensity: f32,
     pub burst: f32,
     pub seed: f32,
+    pub palette: u8,
+}
+
+/// Live customizable mascot tuning synced from `DriftDockSettings::mascot_config`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MascotTuning {
+    pub scale: f32,
+    pub speed: f32,
+    pub magic_aura: bool,
+    pub aura_palette: u8,
+    pub speech_bubbles: bool,
+    pub snowball_roll: bool,
+    pub sleigh_flights: bool,
+}
+
+impl Default for MascotTuning {
+    fn default() -> Self {
+        Self {
+            scale: 1.0,
+            speed: 1.0,
+            magic_aura: true,
+            aura_palette: 0,
+            speech_bubbles: true,
+            snowball_roll: true,
+            sleigh_flights: true,
+        }
+    }
 }
 
 /// Giant rolling packed snowball containing Santa as he gathers dock snow before popping!
@@ -561,6 +588,7 @@ pub struct Santa {
     star_intensity: f32,
     star_burst: f32,
     star_seed: f32,
+    tuning: MascotTuning,
 }
 
 fn cubic(p0: (f32, f32), p1: (f32, f32), p2: (f32, f32), p3: (f32, f32), t: f32) -> ((f32, f32), (f32, f32)) {
@@ -577,6 +605,29 @@ fn cubic(p0: (f32, f32), p1: (f32, f32), p2: (f32, f32), p3: (f32, f32), t: f32)
 fn smoothstep01(t: f32) -> f32 {
     let x = t.clamp(0.0, 1.0);
     x * x * (3.0 - 2.0 * x)
+}
+
+/// Match the smooth bell in pileFragment so all characters ride the same
+/// magnification wave as the glass ledge. Returns height and local slope.
+pub(crate) fn dock_wave(x: f32, [center, amount, lift, radius]: [f32; 4]) -> (f32, f32) {
+    if amount <= 0.001 || radius <= 1.0 {
+        return (0.0, 0.0);
+    }
+    let dx = x - center;
+    let t = (1.0 - dx.abs() / radius).clamp(0.0, 1.0);
+    let amplitude = amount * lift;
+    (smoothstep01(t) * amplitude, -dx.signum() * 6.0 * t * (1.0 - t) * amplitude / radius)
+}
+
+/// Very short docks have no runway. Collapse to the center instead of
+/// passing inverted bounds to clamp when the dock shrinks mid-action.
+pub(crate) fn inset_span(left: f32, right: f32, margin: f32) -> (f32, f32) {
+    if right - left <= 2.0 * margin {
+        let center = (left + right) * 0.5;
+        (center, center)
+    } else {
+        (left + margin, right - margin)
+    }
 }
 
 impl Santa {
@@ -631,7 +682,12 @@ impl Santa {
             star_intensity: 0.0,
             star_burst: 0.0,
             star_seed: ((seed & 0xFF) as f32) * 0.13 + 1.0,
+            tuning: MascotTuning::default(),
         }
+    }
+
+    pub fn set_tuning(&mut self, tuning: MascotTuning) {
+        self.tuning = tuning;
     }
 
     fn next_u32(&mut self) -> u32 {
@@ -706,6 +762,9 @@ impl Santa {
     }
 
     fn say(&mut self, frame: u32, duration: f32, top_bar: bool, force: bool) {
+        if !self.tuning.speech_bubbles {
+            return;
+        }
         if !force && (self.speech.is_some() || self.speech_cooldown > 0.0) {
             return;
         }
@@ -901,7 +960,13 @@ impl Santa {
                     Action::BuildSnowman { elapsed: 0.0, duration: self.range(4.2, 5.2), spawned: false }
                 }
             }
-            MoveKind::SnowballRoll => self.start_snowball_roll(0, 155.0),
+            MoveKind::SnowballRoll => {
+                if self.tuning.snowball_roll {
+                    self.start_snowball_roll(0, 155.0)
+                } else {
+                    Action::Hopak { elapsed: 0.0, duration: self.range(4.2, 6.0), last_beat: -1 }
+                }
+            }
         }
     }
 
@@ -1038,13 +1103,7 @@ impl Santa {
             return None;
         }
         // Local dock hover arch lift under the snowman buddy too!
-        let arch = if dock_hover[1] > 0.001 && dock_hover[3] > 1.0 {
-            let dx = b.x - dock_hover[0];
-            let t = (1.0 - dx.abs() / dock_hover[3]).clamp(0.0, 1.0);
-            t * t * (3.0 - 2.0 * t) * dock_hover[1] * dock_hover[2]
-        } else {
-            0.0
-        };
+        let (arch, _) = dock_wave(b.x, dock_hover);
         let ground_y = dock.top + arch;
 
         // Cursor sweep scatters the mini-snowman into a cloud of snow — Santa gasps "Oops!"!
@@ -1171,7 +1230,8 @@ impl Santa {
             p.gift_vy = (p.gift_vy + (-132.0 - p.gift_vy) * (1.0 - (-dt * 2.5).exp())).clamp(-165.0, -70.0);
             p.gift_y += p.gift_vy * dt;
             let sway_x = (p.sway_t * 2.1).sin() * 24.0;
-            let gx = (p.drop_x + sway_x).clamp(dock.left + MARGIN, dock.right - MARGIN);
+            let (lo, hi) = inset_span(dock.left, dock.right, MARGIN);
+            let gx = (p.drop_x + sway_x).clamp(lo, hi);
             let sway_angle = (p.sway_t * 2.1).cos() * 0.14;
 
             // Santa notices the falling parachute and dashes over to catch it!
@@ -1303,7 +1363,7 @@ impl Santa {
                         ev.push_step(self.last_step_x, sdir * side);
                     }
                     // At full sprint speed with open dock runway, curl into a giant snow-gathering snowball!
-                    if *gait == WalkGait::Dash && *phase >= 4.2 && dx.abs() >= 250.0 && self.parachute.is_none() {
+                    if self.tuning.snowball_roll && *gait == WalkGait::Dash && *phase >= 4.2 && dx.abs() >= 250.0 && self.parachute.is_none() {
                         morph_to_snowball = true;
                     }
                 }
@@ -1949,22 +2009,24 @@ impl Santa {
                     hide_santa = true;
                     grounded = false;
                     *speed = (*speed - dt * 16.0).max(210.0);
-                    let step = *speed * dt;
-                    self.x = (self.x + self.dir * step).clamp(min_x + 28.0, max_x - 28.0);
+                    let (lo, hi) = inset_span(min_x, max_x, 28.0);
+                    let prev_x = self.x;
+                    self.x = (prev_x + self.dir * *speed * dt).clamp(lo, hi);
+                    let step = (self.x - prev_x).abs();
                     self.last_step_x = self.x;
-                    *roll_angle -= self.dir * step / (*radius).max(18.0);
+                    *roll_angle -= (self.x - prev_x) / (*radius * scale).max(1.0);
                     *radius = (*radius + step * 0.048).min(58.0);
-                    ev.scoop = Some((self.x, *radius * 1.25));
+                    ev.scoop = Some((self.x, *radius * scale * 1.25));
                     self.trail_acc += dt;
                     if self.trail_acc >= 0.042 {
                         self.trail_acc = 0.0;
-                        ev.trail = Some((self.x - self.dir * (*radius * 0.72), ground_y + *radius * 0.45, 0.85));
+                        ev.trail = Some((self.x - self.dir * (*radius * scale * 0.72), ground_y + *radius * scale * 0.45, 0.85));
                     }
                     let growth = ((*radius - 27.0) / 31.0).clamp(0.0, 1.0);
                     snowball_draw = Some(SnowballDraw {
                         x: self.x,
                         y: ground_y - 4.0,
-                        diameter: *radius * 2.0,
+                        diameter: *radius * 2.0 * scale,
                         roll_angle: *roll_angle,
                         crack: 0.0,
                         growth,
@@ -1979,10 +2041,11 @@ impl Santa {
                     *elapsed += dt;
                     hide_santa = true;
                     grounded = false;
-                    *speed *= (1.0 - dt * 9.0).max(0.0);
-                    let step = *speed * dt;
-                    self.x = (self.x + self.dir * step).clamp(min_x + 28.0, max_x - 28.0);
-                    *roll_angle -= self.dir * step / (*radius).max(18.0);
+                    *speed *= (-dt * 9.0).exp();
+                    let (lo, hi) = inset_span(min_x, max_x, 28.0);
+                    let prev_x = self.x;
+                    self.x = (prev_x + self.dir * *speed * dt).clamp(lo, hi);
+                    *roll_angle -= (self.x - prev_x) / (*radius * scale).max(1.0);
                     let crack = (*elapsed / 0.34).clamp(0.0, 1.0);
                     let swell = 1.0 + crack * 0.16 + (crack * PI * 6.0).sin().abs() * 0.04;
                     let growth = ((*radius - 27.0) / 31.0).clamp(0.0, 1.0);
@@ -1990,7 +2053,7 @@ impl Santa {
                     snowball_draw = Some(SnowballDraw {
                         x: self.x,
                         y: ground_y - 4.0,
-                        diameter: *radius * 2.0 * swell,
+                        diameter: *radius * 2.0 * swell * scale,
                         roll_angle: *roll_angle,
                         crack,
                         growth,
@@ -2004,7 +2067,7 @@ impl Santa {
                     *elapsed += dt;
                     if !*popped {
                         *popped = true;
-                        ev.snowball_pop = Some((self.x, ground_y + *radius * 0.85, *radius));
+                        ev.snowball_pop = Some((self.x, ground_y + *radius * scale * 0.85, *radius * scale));
                         ev.splash = Some((self.x, 1.85));
                         pending_say = Some((SP_BOOM, 2.5, true));
                         trigger_star_burst = 1.0;
@@ -2073,7 +2136,9 @@ impl Santa {
 
     /// Updates occasional magical twinkling star backdrop & festive burst aura behind Santa.
     fn step_aura(&mut self, dt: f32, anchor_x: f32, anchor_y: f32, base_h: f32, mini: bool) -> Option<AuraDraw> {
-        if mini {
+        if mini || !self.tuning.magic_aura {
+            self.star_intensity = 0.0;
+            self.star_burst = 0.0;
             return None;
         }
         self.star_burst = (self.star_burst - dt * 0.85).max(0.0);
@@ -2114,7 +2179,7 @@ impl Santa {
             self.star_intensity = 0.0;
             return None;
         }
-        let size = (base_h * 1.95).clamp(148.0, 210.0);
+        let size = (base_h * 1.95).clamp(96.0, 260.0);
         Some(AuraDraw {
             x: anchor_x,
             y: anchor_y - size * 0.22,
@@ -2123,12 +2188,14 @@ impl Santa {
             intensity: self.star_intensity,
             burst: self.star_burst,
             seed: self.star_seed,
+            palette: self.tuning.aura_palette,
         })
     }
 
     /// Checks if cursor `(cx, cy)` lies over Santa's grounded hitbox on the dock.
     fn hit_santa_dock(&self, cx: f32, cy: f32, ground_y: f32) -> bool {
-        (cx - self.x).abs() <= 46.0 && cy >= ground_y - 10.0 && cy <= ground_y + BASE_H + 14.0
+        let scale = self.tuning.scale.clamp(0.65, 1.5);
+        (cx - self.x).abs() <= 46.0 * scale && cy >= ground_y - 10.0 && cy <= ground_y + BASE_H * scale + 14.0
     }
 
     /// Launches a real physical parabolic snowball from `(ox, oy)` toward `(tx, ty)` and tracks incoming impact/dodge.
@@ -2342,11 +2409,11 @@ impl Santa {
                         };
                         self.say(SP_WHEEE, 2.1, false, true);
                     }
-                    1 => {
+                    1 if self.tuning.snowball_roll => {
                         // High-speed sprint -> giant snow-gathering snowball -> explosive pop!
                         self.action = self.start_snowball_roll(0, 175.0);
                     }
-                    2 => {
+                    1 | 2 => {
                         // Instant funny dance!
                         self.action = if self.next_f32() < 0.5 {
                             Action::Hopak { elapsed: 0.0, duration: 3.6, last_beat: -1 }
@@ -2417,7 +2484,10 @@ impl Santa {
         input: SantaInput,
     ) -> SantaOutput {
         let mut out = SantaOutput::default();
-        self.clock_s += dt;
+        let real_dt = dt;
+        let dt = (dt * self.tuning.speed.clamp(0.5, 1.6)).min(0.08);
+        let dock_scale = self.tuning.scale.clamp(0.65, 1.50);
+        self.clock_s += real_dt;
         self.startle_cooldown = (self.startle_cooldown - dt).max(0.0);
         self.wave_cooldown = (self.wave_cooldown - dt).max(0.0);
         self.speech_cooldown = (self.speech_cooldown - dt).max(0.0);
@@ -2433,8 +2503,7 @@ impl Santa {
 
         if !self.initialized {
             if let Some(d) = dock {
-                let min_x = d.left + MARGIN;
-                let max_x = (d.right - MARGIN).max(min_x);
+                let (min_x, max_x) = inset_span(d.left, d.right, MARGIN);
                 self.x = (min_x + (max_x - min_x) * 0.58).clamp(min_x, max_x);
                 self.last_step_x = self.x;
                 self.initialized = true;
@@ -2482,8 +2551,7 @@ impl Santa {
                     return out;
                 };
                 out.events.dirty = true;
-                let min_x = d.left + MARGIN;
-                let max_x = (d.right - MARGIN).max(min_x);
+                let (min_x, max_x) = inset_span(d.left, d.right, MARGIN);
                 self.x = self.x.clamp(min_x, max_x);
 
                 // Step active rare Parachute Drop if running!
@@ -2496,21 +2564,8 @@ impl Santa {
                 }
 
                 // Hover magnification wave height & slope under Santa
-                let (arch_lift, wave_slope) = if dock_hover[1] > 0.001 && dock_hover[3] > 1.0 {
-                    let dx = self.x - dock_hover[0];
-                    let t = (1.0 - dx.abs() / dock_hover[3]).clamp(0.0, 1.0);
-                    let bell = t * t * (3.0 - 2.0 * t);
-                    let lift = bell * dock_hover[1] * dock_hover[2];
-                    let slope = if t > 0.0 && t < 1.0 {
-                        6.0 * t * (1.0 - t) * (-dx.signum() / dock_hover[3]) * dock_hover[1] * dock_hover[2]
-                    } else {
-                        0.0
-                    };
-                    (lift, slope)
-                } else {
-                    (0.0, 0.0)
-                };
-                let wave_vel = if dt > 0.0005 { (arch_lift - self.prev_arch_lift) / dt } else { 0.0 };
+                let (arch_lift, wave_slope) = dock_wave(self.x, dock_hover);
+                let wave_vel = if real_dt > 0.0005 { (arch_lift - self.prev_arch_lift) / real_dt } else { 0.0 };
                 self.prev_arch_lift = arch_lift;
                 let ground_y = d.top + arch_lift;
 
@@ -2519,7 +2574,7 @@ impl Santa {
 
                 // Process click, double-click (firework/sleigh), pet/scratch, and user-thrown snowballs!
                 let summon_sleigh_now =
-                    self.handle_dock_interactions(dt, ground_y, view_w, view_h, menu_bar.is_some(), cursor, input, &mut out.events);
+                    self.handle_dock_interactions(real_dt, ground_y, view_w, view_h, self.tuning.sleigh_flights && menu_bar.is_some(), cursor, input, &mut out.events);
                 self.step_incoming_dock(dt, ground_y, &mut out.events);
 
                 // Instant joyful reaction when user starts playing music!
@@ -2614,7 +2669,7 @@ impl Santa {
                     min_x,
                     max_x,
                     ground_y,
-                    1.0,
+                    dock_scale,
                     arch_lift,
                     wave_slope,
                     false,
@@ -2655,7 +2710,7 @@ impl Santa {
                     && matches!(self.action, Action::Idle { .. } | Action::Walk { .. } | Action::Wave { .. })
                 {
                     self.rare_timer = self.range(300.0, 480.0);
-                    if self.next_rare_is_parachute {
+                    if self.tuning.sleigh_flights && self.next_rare_is_parachute {
                         self.next_rare_is_parachute = false;
                         let dir = if self.next_f32() < 0.5 { 1.0 } else { -1.0 };
                         let drop_x = self.range(min_x + 80.0, (max_x - 80.0).max(min_x + 80.0));
@@ -2684,6 +2739,7 @@ impl Santa {
                     self.pending_revenge = None;
                     self.journey = Journey::CallSleighUp { elapsed: 0.0 };
                 } else if stay >= next_trip
+                    && self.tuning.sleigh_flights
                     && menu_bar.is_some()
                     && self.exit_sleigh.is_none()
                     && self.parachute.is_none()
@@ -2715,15 +2771,16 @@ impl Santa {
                 out.santa = Some(SpriteDraw {
                     x: self.x,
                     y: d.top - 3.0 + bob,
-                    width: BASE_W,
-                    height: BASE_H,
+                    width: BASE_W * dock_scale,
+                    height: BASE_H * dock_scale,
                     angle: (elapsed * 9.0).sin() * 0.09,
                     frame: F_WAVE,
                     flip_x: self.dir < 0.0,
                 });
                 if elapsed >= 1.25 {
                     let fly_dir = if from_left { 1.0 } else { -1.0 };
-                    let land_x = (self.x + fly_dir * 42.0).clamp(d.left + 120.0, d.right - 120.0);
+                    let (lo, hi) = inset_span(d.left, d.right, 120.0);
+                    let land_x = (self.x + fly_dir * 42.0).clamp(lo, hi);
                     let start_x = if from_left { -140.0 } else { view_w + 140.0 };
                     let start_y = (d.top + 480.0).min(view_h * 0.55);
                     let p0 = (start_x, start_y);
@@ -2751,8 +2808,8 @@ impl Santa {
                 out.santa = Some(SpriteDraw {
                     x: self.x,
                     y: dock_ref.top - 3.0 + (elapsed * 10.0).sin().abs() * 5.0,
-                    width: BASE_W,
-                    height: BASE_H,
+                    width: BASE_W * dock_scale,
+                    height: BASE_H * dock_scale,
                     angle: 0.0,
                     frame: F_WAVE,
                     flip_x: sx < self.x,
@@ -2778,7 +2835,7 @@ impl Santa {
                 let seat_x = sleigh_x - dir * 64.0;
                 let cur_x = start_x + (seat_x - start_x) * smoothstep01(u);
                 let hop_y = 4.0 * u * (1.0 - u) * 44.0 + u * 16.0;
-                let shrink = 1.0 - 0.42 * smoothstep01((u - 0.5) * 2.0);
+                let shrink = dock_scale + (0.58 - dock_scale) * smoothstep01((u - 0.5) * 2.0);
                 out.sleigh = Some(Self::make_sleigh_draw(sleigh_x, dock_ref.top - 2.0, 1.0, 0.0, SF_EMPTY_STAND, dir));
                 out.santa = Some(SpriteDraw {
                     x: cur_x,
@@ -3077,7 +3134,8 @@ impl Santa {
                     flip_x: dir < 0.0,
                 });
                 if elapsed >= dur {
-                    let target_x = self.range(dock_ref.left + 160.0, (dock_ref.right - 160.0).max(dock_ref.left + 160.0));
+                    let (lo, hi) = inset_span(dock_ref.left, dock_ref.right, 160.0);
+                    let target_x = self.range(lo, hi);
                     let p0 = (sleigh_x, bar_sleigh_y);
                     let p1 = ((sleigh_x + dir * 680.0).clamp(160.0, view_w - 160.0), view_h * 0.78);
                     let mid_x = if dir > 0.0 { view_w * 0.22 } else { view_w * 0.78 };
@@ -3113,7 +3171,8 @@ impl Santa {
                 }
                 if elapsed >= dur {
                     out.events.splash = Some((p3.0, 1.45));
-                    let land_x = (target_x - dir * 64.0).clamp(dock_ref.left + MARGIN, dock_ref.right - MARGIN);
+                    let (lo, hi) = inset_span(dock_ref.left, dock_ref.right, MARGIN);
+                    let land_x = (target_x - dir * 64.0).clamp(lo, hi);
                     self.journey = Journey::AlightDock { elapsed: 0.0, dur: 0.46, sleigh_x: p3.0, dir, land_x };
                 } else {
                     self.journey = Journey::FlyToDock { elapsed, dur, p0, p1, p2, p3, target_x };
@@ -3128,7 +3187,7 @@ impl Santa {
                 let seat_x = sleigh_x - dir * 64.0;
                 let cur_x = seat_x + (land_x - seat_x) * smoothstep01(u);
                 let hop_y = 4.0 * u * (1.0 - u) * 44.0 + (1.0 - u) * 14.0;
-                let grow = 0.62 + 0.38 * smoothstep01(u * 1.4);
+                let grow = 0.62 + (dock_scale - 0.62) * smoothstep01(u * 1.4);
                 out.sleigh = Some(Self::make_sleigh_draw(sleigh_x, dock_ref.top - 2.0, 1.0, 0.0, SF_EMPTY_STAND, dir));
                 out.santa = Some(SpriteDraw {
                     x: cur_x,
@@ -3165,7 +3224,12 @@ impl Santa {
             }
         }
 
-        out.speech = self.step_speech(dt, view_w, view_h, bar_ref.bottom_y, out.santa, out.scene, out.sleigh, &mut out.events);
+        out.speech = if self.tuning.speech_bubbles {
+            self.step_speech(dt, view_w, view_h, bar_ref.bottom_y, out.santa, out.scene, out.sleigh, &mut out.events)
+        } else {
+            self.speech = None;
+            None
+        };
         out
     }
 }
@@ -3173,6 +3237,33 @@ impl Santa {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn small_dock_and_disabled_actions_survive_clicks_and_resizing() {
+        let mut santa = Santa::new(13);
+        let dock = Some(DockZone { left: 140.0, right: 236.0, top: 72.0 });
+        santa.set_tuning(MascotTuning {
+            speed: 1.6, scale: 1.5, magic_aura: false, speech_bubbles: false,
+            sleigh_flights: false, snowball_roll: false, ..Default::default()
+        });
+        santa.click_cycle = 1;
+        santa.dbl_click_next_sleigh = true;
+        let bar = Some(MenuBarZone { left: 500.0, right: 900.0, bottom_y: 1000.0, height: 28.0 });
+        for i in 0..24 {
+            let click = SantaInput { left_clicked: i == 0 || i == 21, ..Default::default() };
+            let out = santa.step_with_input(1.0 / 60.0, 1920.0, 1080.0, dock, bar, [0.0; 4], Some((188.0, 180.0)), 12, false, click);
+            assert!(out.speech.is_none() && out.aura.is_none() && out.snowball.is_none());
+            assert!(matches!(santa.journey, Journey::OnDock { .. }));
+            assert!(!matches!(santa.action, Action::SnowballRoll { .. }));
+        }
+        assert!(matches!(santa.action, Action::Firework { .. }));
+        santa.set_tuning(MascotTuning::default());
+        santa.action = santa.start_snowball_roll(1, 200.0);
+        for _ in 0..30 {
+            santa.step(0.016, 1920.0, 1080.0, dock, None, [0.0; 4], None, 12, false);
+            assert_eq!(santa.x, 188.0);
+        }
+    }
 
     #[test]
     fn full_reindeer_round_trip_dock_to_menubar_and_back() {

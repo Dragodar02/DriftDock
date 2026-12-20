@@ -124,7 +124,7 @@ pub fn run(commands: Receiver<Command>, links: Links, settings: Settings) {
 
 fn apply_driftdock_preset_to_settings(dd: &DriftDockSettings, weather_condition: u8, settings: &mut Settings) {
     let p = &dd.active;
-    let effective_mode = if dd.weather_sync && weather_condition != WEATHER_NONE {
+    let effective_mode = if dd.weather_sync && p.particle_mode != ParticleMode::None && weather_condition != WEATHER_NONE {
         weather_override_mode(weather_condition, p.particle_mode)
     } else {
         p.particle_mode
@@ -175,10 +175,7 @@ fn run_loop(commands: &Receiver<Command>, links: &Links, mut settings: Settings)
     // The snow of displays whose overlay the device was lost in the middle of making, kept for the next device.
     let mut stranded: HashMap<String, SnowSimulation> = HashMap::new();
     let mut screens = sync_screens(&gpu, &settings, &full_screen, Vec::new(), &mut stranded, layer, false);
-    let initial_fx = FxFeatures::from_preset(&dd_settings.active, dd_settings.weather_sync);
-    for screen in &mut screens {
-        screen.fx_features = initial_fx;
-    }
+    let mut fx = FxFeatures::from_settings(&dd_settings);
     let timer = unsafe {
         CreateWaitableTimerExW(None, PCWSTR::null(), CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS.0)
             .or_else(|_| CreateWaitableTimerW(None, false, PCWSTR::null()))?
@@ -446,7 +443,7 @@ fn run_loop(commands: &Receiver<Command>, links: &Links, mut settings: Settings)
             light_at = 0;
         }
 
-            if now >= chores_at {
+        if now >= chores_at {
             chores_at = now + clock.frequency;
             clock.refresh();
             if bridge_ctl.is_none() {
@@ -466,6 +463,7 @@ fn run_loop(commands: &Receiver<Command>, links: &Links, mut settings: Settings)
                 last_weather_cond = cur_weather;
                 let fresh = driftdock_ipc::load_settings();
                 let prev_mode = settings.picked.mode;
+                let had_windows = settings.snow_on_windows;
                 let prev_screenshots = settings.show_in_screenshots;
                 let prev_primary_only = settings.primary_monitor_only;
                 let hotkey_changed = fresh.pause_hotkey_enabled != dd_settings.pause_hotkey_enabled;
@@ -484,7 +482,7 @@ fn run_loop(commands: &Receiver<Command>, links: &Links, mut settings: Settings)
                         );
                     }
                 }
-                let fx = FxFeatures::from_preset(&dd_settings.active, dd_settings.weather_sync);
+                fx = FxFeatures::from_settings(&dd_settings);
                 if primary_only_changed {
                     screens = sync_screens(&gpu, &settings, &full_screen, screens, &mut stranded, layer, false);
                     light_at = 0;
@@ -492,8 +490,15 @@ fn run_loop(commands: &Receiver<Command>, links: &Links, mut settings: Settings)
                 let modes = settings.picked.modes();
                 let dir = screens.first().map_or(-1.0, |s| s.simulation.breeze_direction());
                 let intensity = settings.intensity as f32 / 100.0;
+                let tree_now = dd_settings.fx_enabled && new_year::shows(&settings);
+                let tree_changed = tree_now != festive;
+                festive = tree_now;
+                let is_snow = settings.intensity > 0 && settings.picked.mode == Mode::Snow;
                 for screen in &mut screens {
-                    screen.fx_features = fx;
+                    if had_windows && !settings.snow_on_windows {
+                        screen.drop_window_snow();
+                    }
+                    screen.redraw_fx = true;
                     screen.max_rate = settings.max_performance;
                     screen.simulation.set_intensity(intensity);
                     screen.simulation.ground_settles = settings.ground;
@@ -502,8 +507,14 @@ fn run_loop(commands: &Receiver<Command>, links: &Links, mut settings: Settings)
                     if screenshots_changed {
                         screen.show_in_screenshots(settings.show_in_screenshots);
                     }
+                    if tree_changed || !is_snow {
+                        screen.simulation.set_new_year(tree_now);
+                    }
                     if mode_changed {
                         screen.simulation.switch_modes(&modes, dir, false);
+                    }
+                    if !is_snow {
+                        screen.clear_dock_snow();
                     }
                     screen.wake(now);
                 }
@@ -612,7 +623,7 @@ fn run_loop(commands: &Receiver<Command>, links: &Links, mut settings: Settings)
             }
         }
 
-        let running = active && dd_settings.fx_enabled && !autopilot.is_paused();
+        let running = active && dd_settings.fx_enabled && !autopilot.is_paused() && !manual_paused;
         if running {
             // A drag starting is drawn right away instead of at the next calm frame.
             if tracker.take_started_moving() && settings.snow_on_windows {
@@ -657,6 +668,8 @@ fn run_loop(commands: &Receiver<Command>, links: &Links, mut settings: Settings)
             for (index, screen) in
                 screens.iter_mut().enumerate().filter(|(_, screen)| recover_at.is_none() && screen.next_due <= now + clock.tolerance())
             {
+                // Also covers screens recreated after a display or graphics device change.
+                screen.fx_features = fx;
                 screen.simulation.celebration = celebration;
                 if let Some(wind) = wandering {
                     screen.simulation.set_wind(wind);
@@ -767,6 +780,12 @@ fn run_loop(commands: &Receiver<Command>, links: &Links, mut settings: Settings)
             }
             now = Clock::now();
             stats.report(&clock, now, &mut tracker);
+        } else {
+            // No frame is scheduled while paused, so a normal fade would
+            // leave the last frame (including snow) frozen on the desktop.
+            for screen in &mut screens {
+                screen.suspend(&gpu);
+            }
         }
 
         // A new device keeps every display's snow: only the overlays are made again. Right after a driver update or a
@@ -798,7 +817,7 @@ fn run_loop(commands: &Receiver<Command>, links: &Links, mut settings: Settings)
                 .iter()
                 .map(|screen| screen.next_due)
                 .min()
-                .filter(|_| active && dd_settings.fx_enabled && !autopilot.is_paused())
+                .filter(|_| running)
                 .or(Some(chores_at)),
         };
         unsafe {

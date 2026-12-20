@@ -133,12 +133,12 @@ impl DriftBridge {
         let Some(preset) = preset else {
             return false;
         };
-        self.settings.apply_preset(preset.clone());
+        self.settings.apply_preset(preset);
         let _ = driftdock_ipc::save_settings(&self.settings);
 
-        apply_season_to_dock_config(&preset, dock_cfg);
+        apply_season_to_dock_config(&self.settings.active, dock_cfg);
 
-        if preset.winter_cursors {
+        if self.settings.active.winter_cursors {
             if let Some(dir) = cursors::find_winter_cursor_dir() {
                 let _ = cursors::apply_winter_cursors(&dir);
             }
@@ -168,6 +168,7 @@ impl DriftBridge {
         hover_x: f32,
         hover_amount: f32,
         hover_max_lift: f32,
+        hover_radius_dip: u16,
         expanded: bool,
         dock_visible: bool,
         weather_condition: u8,
@@ -181,6 +182,7 @@ impl DriftBridge {
             hover_x,
             hover_amount,
             hover_max_lift,
+            hover_radius_dip,
             heartbeat_ms: now_ms(),
             settings_rev: self.settings.revision,
             dock_visible: u8::from(dock_visible && dock_rect.is_some()),
@@ -229,6 +231,8 @@ pub fn apply_season_to_dock_config(preset: &SeasonPreset, cfg: &mut Config) {
     } else if preset.id == "off" {
         cfg.icon_tiles = false;
         cfg.icon_tint.clear();
+    } else {
+        cfg.icon_tiles = false;
     }
 }
 
@@ -241,6 +245,11 @@ mod tests {
         let mut cfg = Config::default();
         apply_season_to_dock_config(&SeasonPreset::winter(), &mut cfg);
         assert_eq!(cfg.appearance, Appearance::LiquidGlass);
+        assert!(!cfg.icon_tiles);
+
+        let mut tinted = SeasonPreset::winter();
+        tinted.apply_icon_tint = true;
+        apply_season_to_dock_config(&tinted, &mut cfg);
         assert!(cfg.icon_tiles);
         assert_eq!(cfg.icon_tile_style, IconTileStyle::Tinted);
         assert_eq!(cfg.icon_tint, "#7DD3FC");
@@ -269,7 +278,7 @@ pub fn ensure_fx_running() {
         return;
     };
     let fx = dir.join("driftdock-fx.exe");
-    if fx.is_file() {
+    if fx.is_file() && !driftdock_ipc::fx_running() {
         let _ = Command::new(fx).creation_flags(CREATE_NO_WINDOW).spawn();
     }
 }

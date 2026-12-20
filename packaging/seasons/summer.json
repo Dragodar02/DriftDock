@@ -2,7 +2,7 @@
   "id": "summer",
   "name": "Summer",
   "dockAppearance": "clear",
-  "applyIconTint": true,
+  "applyIconTint": false,
   "iconTint": "#38BDF8",
   "particleMode": "rain",
   "intensity": 35,

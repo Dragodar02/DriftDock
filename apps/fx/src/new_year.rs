@@ -42,7 +42,7 @@ pub fn wanted(choice: Choice) -> bool {
 /// The holiday the snow keeps, if any: one in its season comes first, then one turned on for every day; only while
 /// snow alone falls.
 pub fn holiday(settings: &Settings) -> Option<Holiday> {
-    new_year::holiday(settings.picked.modes() == [Mode::Snow], settings.new_year, today(), settings.halloween, halloween::today())
+    new_year::holiday(settings.intensity > 0 && settings.picked.modes() == [Mode::Snow], settings.new_year, today(), settings.halloween, halloween::today())
 }
 
 /// Whether the fir stands in the snow.

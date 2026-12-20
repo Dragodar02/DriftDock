@@ -26,7 +26,8 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{BOOL, Error, PCWSTR, Result, w};
 
 use driftdock_ipc::{
-    BridgeReader, BridgeSnapshot, MascotKind, PALETTE_SUMMER, SeasonPreset, WEATHER_CLEAR, season_palette_index,
+    BridgeReader, BridgeSnapshot, DriftDockSettings, MascotKind, PALETTE_SUMMER, PALETTE_WINTER, SeasonPreset, WEATHER_CLEAR, aura_style_index,
+    season_palette_index,
 };
 use crate::seasonal_mascot::SeasonalMascot;
 use snowhush_core::geometry::V2;
@@ -39,7 +40,7 @@ use crate::log;
 use crate::picture::PictureSnow;
 use crate::prefs::Settings;
 use crate::render::{Ambient, Gpu, LANTERN_REACH, MAX_FOOTPRINTS, Surface};
-use crate::santa::{DockZone, MenuBarZone, Santa, SantaInput};
+use crate::santa::{DockZone, MascotTuning, MenuBarZone, Santa, SantaInput};
 use crate::tracker::{COVER_ONLY, Tracker, class_name, cloaked, local_frame, process_name};
 
 const CLASS: PCWSTR = w!("SnowhushOverlay");
@@ -226,7 +227,7 @@ impl Drop for Overlay {
 }
 
 /// Live seasonal feature flags synced from DriftDock Settings (`settings.json`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct FxFeatures {
     pub mascot: MascotKind,
     pub interactive_snowballs: bool,
@@ -235,6 +236,7 @@ pub struct FxFeatures {
     pub countdown: bool,
     pub season_palette: u8,
     pub weather_sync: bool,
+    pub mascot_tuning: MascotTuning,
 }
 
 impl Default for FxFeatures {
@@ -247,11 +249,36 @@ impl Default for FxFeatures {
             countdown: true,
             season_palette: 0,
             weather_sync: false,
+            mascot_tuning: MascotTuning::default(),
         }
     }
 }
 
 impl FxFeatures {
+    #[must_use]
+    pub fn from_settings(dd: &DriftDockSettings) -> Self {
+        let p = &dd.active;
+        let mc = &dd.mascot_config;
+        Self {
+            mascot: p.mascot,
+            interactive_snowballs: p.interactive_snowballs,
+            garland: p.garland,
+            aurora: p.aurora,
+            countdown: p.countdown,
+            season_palette: season_palette_index(&p.id, p.particle_mode),
+            weather_sync: dd.weather_sync,
+            mascot_tuning: MascotTuning {
+                scale: (mc.scale.clamp(65, 150) as f32) / 100.0,
+                speed: (mc.speed.clamp(50, 160) as f32) / 100.0,
+                magic_aura: mc.magic_aura,
+                aura_palette: aura_style_index(&mc.aura_style),
+                speech_bubbles: mc.speech_bubbles,
+                snowball_roll: mc.snowball_roll,
+                sleigh_flights: mc.sleigh_flights,
+            },
+        }
+    }
+
     #[must_use]
     pub fn from_preset(p: &SeasonPreset, weather_sync: bool) -> Self {
         Self {
@@ -262,6 +289,7 @@ impl FxFeatures {
             countdown: p.countdown,
             season_palette: season_palette_index(&p.id, p.particle_mode),
             weather_sync,
+            mascot_tuning: MascotTuning::default(),
         }
     }
 }
@@ -307,6 +335,7 @@ pub struct Screen {
     santa_footprints: Vec<[f32; 4]>,
     prev_left_down: bool,
     pub fx_features: FxFeatures,
+    pub redraw_fx: bool,
     bridge: Option<BridgeReader>,
     bridge_retry_at: Option<Instant>,
     is_primary: bool,
@@ -374,6 +403,7 @@ impl Screen {
             santa_footprints: Vec::new(),
             prev_left_down: false,
             fx_features: FxFeatures::default(),
+            redraw_fx: true,
             bridge: is_primary.then(BridgeReader::open).flatten(),
             bridge_retry_at: None,
             is_primary,
@@ -413,11 +443,12 @@ impl Screen {
     pub fn frame(&mut self, gpu: &Gpu, clock: &Clock, now: i64, budget: PowerBudget, sky: Sky, time: f32, windows: Option<&Tracker>) -> Result<bool> {
         let dt = if self.last_step == 0 { 1.0 / 60.0 } else { clock.seconds(now - self.last_step).min(0.05) as f32 };
         self.last_step = now;
+        let bridge_snap = self.poll_bridge();
         if let Some(tracker) = windows {
-            self.follow(tracker, clock, now);
+            self.follow(tracker, clock, now, bridge_snap);
         }
         let cursor = self.cursor();
-        let mut changed = self.simulation.step(dt, cursor);
+        let mut changed = self.simulation.step(dt, cursor) || self.redraw_fx;
         let mut dock_animating = false;
         let mut santa_lively = false;
         let mut aura_draw = None;
@@ -440,14 +471,13 @@ impl Screen {
         if self.santa_footprints.len() != prev_fp_len {
             changed = true;
         }
-        let bridge_snap = self.poll_bridge();
         let dock_max_lift = bridge_snap
-            .filter(|b| b.dock_visible != 0 && b.hover_max_lift > 1.0)
+            .filter(|b| b.dock_visible != 0)
             .map(|b| b.hover_max_lift)
             .unwrap_or_else(|| self.muelle_dock.as_ref().map_or(28.0, |d| (d.frame.height * 0.40).clamp(18.0, 28.0)));
-        let ipc_hover = bridge_snap.filter(|b| b.dock_visible != 0 && b.hover_amount > 0.001);
-        let dock_hovering = if ipc_hover.is_some() {
-            true
+        let ipc_hover = bridge_snap.filter(|b| b.dock_visible != 0);
+        let dock_hovering = if let Some(snap) = ipc_hover {
+            snap.hover_amount > 0.001
         } else if let Some(dock) = &self.muelle_dock {
             let top = dock.frame.y + dock.frame.height;
             let expanded = self.muelle_dock_expanded.get();
@@ -488,7 +518,8 @@ impl Screen {
             changed = true;
             dock_animating = true;
         }
-        let dock_hover = [self.dock_hover_x, self.dock_hover_amount, dock_max_lift, 175.0];
+        let radius = ipc_hover.map(|b| b.hover_radius_dip).filter(|r| *r > 0).unwrap_or(175);
+        let dock_hover = [self.dock_hover_x, self.dock_hover_amount, dock_max_lift, f32::from(radius)];
         let dock_zone = self
             .ipc_dock_zone(bridge_snap)
             .or_else(|| self.muelle_dock.as_ref().map(|d| DockZone { left: d.frame.x, right: d.frame.x + d.frame.width, top: d.frame.y + d.frame.height }))
@@ -514,6 +545,7 @@ impl Screen {
         if self.fx_features.mascot == MascotKind::Santa
             && let Some(santa) = &mut self.santa
         {
+            santa.set_tuning(self.fx_features.mascot_tuning);
             let music_playing = MUSIC_PLAYING.load(Ordering::Relaxed);
             if local_time.wMonth == 1 && local_time.wDay == 1 && local_hour == 0 && local_time.wMinute < 5 {
                 santa.trigger_new_year_barrage();
@@ -570,6 +602,7 @@ impl Screen {
         } else if self.santa.is_some()
             && matches!(self.fx_features.mascot, MascotKind::Fox | MascotKind::Cat | MascotKind::Frog)
         {
+            self.seasonal_mascot.set_tuning(self.fx_features.mascot_tuning);
             let music_playing = MUSIC_PLAYING.load(Ordering::Relaxed);
             let out = self.seasonal_mascot.step(
                 self.fx_features.mascot,
@@ -580,6 +613,7 @@ impl Screen {
                 music_playing,
                 santa_input,
             );
+            aura_draw = out.aura;
             seasonal_draw = out.draw;
             santa_lively = out.lively;
             changed |= out.dirty;
@@ -618,7 +652,8 @@ impl Screen {
                 }
             }
         }
-        // Nothing to draw and nothing on its way: the frame shown last stays up, as it would, till the snow is stirred.
+        // Ambient lights also animate when precipitation and mascots are disabled.
+        changed |= self.is_primary && (self.fx_features.garland || self.fx_features.aurora || self.fx_features.countdown);
         if !changed && self.simulation.is_empty() {
             self.fade(gpu, dt, true);
             self.last_step = 0;
@@ -693,7 +728,7 @@ impl Screen {
         } else {
             ([-1; 12], 0)
         };
-        let countdown = if self.fx_features.countdown && self.santa.is_some() && cd_len > 0 {
+        let countdown = if self.fx_features.countdown && season_palette == PALETTE_WINTER && self.santa.is_some() && cd_len > 0 {
             menubar_zone
                 .map(|b| (&cd_buf[..cd_len], b.bottom_y))
                 .or_else(|| self.is_primary.then_some((&cd_buf[..cd_len], self.simulation.height() - 6.0)))
@@ -722,6 +757,7 @@ impl Screen {
             sleigh_draw,
             speech_draw,
         )?;
+        self.redraw_fx = false;
         Ok(true)
     }
 
@@ -732,9 +768,14 @@ impl Screen {
     }
 
     /// Hands the simulation the windows on this display when they changed.
-    fn follow(&mut self, tracker: &Tracker, clock: &Clock, now: i64) {
+    fn follow(&mut self, tracker: &Tracker, clock: &Clock, now: i64, bridge: Option<BridgeSnapshot>) {
         let taskbar = self.taskbar_surface();
-        let dock = self.muelle_dock_surface();
+        let dock = match bridge {
+            Some(s) if self.layer.is_none() && s.hover_radius_dip != 0 => self.ipc_dock_frame(s).map(|frame| WindowSurface {
+                id: MUELLE_DOCK, frame, blockers: Vec::new(), cover: Vec::new(), corner_radius: 20.0, corner_exponent: 2.6,
+            }),
+            _ => self.muelle_dock_surface(),
+        };
         let changed = tracker.generation != self.windows_seen || taskbar != self.taskbar || dock != self.muelle_dock;
         if !changed && !tracker.animating() {
             return;
@@ -922,6 +963,12 @@ impl Screen {
         self.windows_seen = 0;
     }
 
+    /// Clears settled dock snow and Santa boot footprints (called immediately when switching away from Snow).
+    pub fn clear_dock_snow(&mut self) {
+        self.santa_footprints.clear();
+        self.simulation.clear_dock_snow(MUELLE_DOCK);
+    }
+
     /// Fades the snow out while a full-screen app covers the display, still falling, then hides and stops it, as over
     /// a full-screen app on a Mac; once the app goes, the snow fades back in from where it stopped.
     pub fn set_covered(&mut self, gpu: &Gpu, covered: bool) {
@@ -936,6 +983,11 @@ impl Screen {
             }
         }
         self.resume();
+    }
+
+    pub fn suspend(&mut self, gpu: &Gpu) {
+        self.set_covered(gpu, true);
+        self.fade(gpu, 0.0, true);
     }
 
     pub fn covered(&self) -> bool {
@@ -1161,8 +1213,7 @@ impl Screen {
         self.bridge.as_ref().and_then(BridgeReader::read)
     }
 
-    fn ipc_dock_zone(&self, snap: Option<BridgeSnapshot>) -> Option<DockZone> {
-        let s = snap?;
+    fn ipc_dock_frame(&self, s: BridgeSnapshot) -> Option<snowhush_core::geometry::Rect> {
         if s.dock_visible == 0 {
             return None;
         }
@@ -1170,7 +1221,11 @@ impl Screen {
         if r.right - r.left < 60 || r.bottom - r.top < 16 {
             return None;
         }
-        let frame = local_frame(&r, &self.monitor.rect, self.size)?;
+        local_frame(&r, &self.monitor.rect, self.size)
+    }
+
+    fn ipc_dock_zone(&self, snap: Option<BridgeSnapshot>) -> Option<DockZone> {
+        let frame = self.ipc_dock_frame(snap?)?;
         Some(DockZone { left: frame.x, right: frame.x + frame.width, top: frame.y + frame.height })
     }
 

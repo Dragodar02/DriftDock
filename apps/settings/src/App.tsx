@@ -41,6 +41,7 @@ import {
   installUpdate,
   loadConfig,
   loadDriftDockSettings,
+  seasonThemeFor,
   loadWallpaperPreview,
   logError,
   takeSettingsTarget,
@@ -113,6 +114,7 @@ export function App() {
   const [importText, setImportText] = useState("");
   const [importState, setImportState] = useState<"" | "done" | "empty" | "invalid" | "error">("");
   const [wallpaper, setWallpaper] = useState<string | null>(null);
+  const flushSeason = useRef<(() => Promise<boolean>) | null>(null);
   const [activeSeason, setActiveSeason] = useState<string>("winter");
   const wallpaperRevision = useRef(0);
   /** "Later" hides the banner until Settings is opened again. */
@@ -181,7 +183,7 @@ export function App() {
     readWindowsPreferences();
     refreshWallpaper();
     loadDriftDockSettings()
-      .then((loaded) => { if (alive) setActiveSeason(loaded.settings.activeSeason || "winter"); })
+      .then((loaded) => { if (alive) setActiveSeason(seasonThemeFor(loaded.settings)); })
       .catch(() => { });
     window.addEventListener("focus", onFocus);
     Promise.all([loadConfig(), getAutostart()])
@@ -237,6 +239,11 @@ export function App() {
         return;
       }
       closing = true;
+      if (flushSeason.current && !await flushSeason.current()) {
+        event.preventDefault();
+        closing = false;
+        return;
+      }
       // A change can be buffered or queued while an earlier write finishes.
       let drained: Promise<boolean>;
       do {
@@ -575,7 +582,8 @@ export function App() {
           {section === "seasons" ? (
             <SeasonsSection
               t={t}
-              onSeasonVisualChange={(seasonId) => setActiveSeason(seasonId)}
+              onSeasonVisualChange={setActiveSeason}
+              flushRef={flushSeason}
               onDockConfigSynced={() => {
                 void loadConfig().then((loaded) => setConfig(loaded)).catch(logError("reload config after season"));
               }}

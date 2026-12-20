@@ -37,6 +37,8 @@ use crate::santa::{self, AuraDraw, SnowballDraw, SpriteDraw};
 use crate::seasonal_mascot;
 
 mod picture;
+#[cfg(test)]
+mod mascot_tests;
 
 pub use picture::{Lying, Painting};
 
@@ -1104,7 +1106,7 @@ impl Surface {
                         anchor: [au.x, au.y],
                         size: [au.width, au.height],
                         angle: 0.0,
-                        ground: au.seed,
+                        ground: (au.palette as f32) * 100.0 + (au.seed % 90.0),
                         padding: [au.intensity, au.burst],
                     };
                     gpu.write(&gpu.placement, &placement)?;

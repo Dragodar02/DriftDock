@@ -152,7 +152,7 @@ function fixture(section = "menubar", config = {}, save = async () => { }, galle
   function load(filename) {
     if (modules.has(filename)) return modules.get(filename).exports;
     if (filename.endsWith(".json")) return JSON.parse(readFileSync(filename, "utf8"));
-    if (/\.(jpg|webp|svg|png)$/.test(filename)) return `file:///${filename.replaceAll("\\", "/")}`;
+    if (filename.endsWith(".bin?url") || /\.(jpg|webp|svg|png)$/.test(filename)) return `file:///${filename.replaceAll("\\", "/")}`;
     const module = { exports: {} };
     modules.set(filename, module);
     compiled.get(filename)((id) => {

@@ -73,7 +73,7 @@ fn ensure_fx_running() {
         return;
     };
     let fx = dir.join("driftdock-fx.exe");
-    if fx.is_file() {
+    if fx.is_file() && !driftdock_ipc::fx_running() {
         let _ = Command::new(fx).creation_flags(CREATE_NO_WINDOW).spawn();
     }
 }
@@ -81,6 +81,7 @@ fn ensure_fx_running() {
 fn apply_side_effects(
     settings: &DriftDockSettings,
     sync_dock_appearance: bool,
+    sync_cursors: bool,
 ) -> Result<(), String> {
     if sync_dock_appearance {
         let patch = dock_patch_for_preset(&settings.active);
@@ -88,11 +89,11 @@ fn apply_side_effects(
             .map_err(|error| error.to_string())?;
     }
 
-    if settings.active.winter_cursors {
+    if sync_cursors && settings.active.winter_cursors {
         if let Some(dir) = cursors::find_winter_cursor_dir() {
             cursors::apply_winter_cursors(&dir).map_err(|error| error.to_string())?;
         }
-    } else if cursors::backup_path().is_file() {
+    } else if sync_cursors && cursors::backup_path().is_file() {
         let _ = cursors::restore_default_cursors();
     }
 
@@ -169,6 +170,8 @@ pub async fn save_driftdock_settings(
         }
         settings.revision = prev.revision.max(settings.revision).saturating_add(1);
         settings.active.intensity = settings.active.intensity.min(100);
+        settings.mascot_config.scale = settings.mascot_config.scale.clamp(65, 150);
+        settings.mascot_config.speed = settings.mascot_config.speed.clamp(50, 160);
         if settings.active.particle_mode == ParticleMode::None
             && settings.active.mascot == MascotKind::None
             && !settings.active.garland
@@ -178,7 +181,7 @@ pub async fn save_driftdock_settings(
             settings.fx_enabled = false;
         }
         save_settings(&settings).map_err(|error| error.to_string())?;
-        apply_side_effects(&settings, sync_dock)?;
+        apply_side_effects(&settings, sync_dock, settings.active.winter_cursors != prev.active.winter_cursors)?;
         Ok(current_state_with(settings))
     })
     .await
@@ -199,7 +202,7 @@ pub async fn apply_season_preset(season_id: String) -> Result<SeasonsState, Stri
         let mut settings = load_settings();
         settings.apply_preset(preset);
         save_settings(&settings).map_err(|error| error.to_string())?;
-        apply_side_effects(&settings, true)?;
+        apply_side_effects(&settings, true, true)?;
         Ok(current_state_with(settings))
     })
     .await
@@ -226,7 +229,7 @@ pub async fn save_custom_season_preset(mut preset: SeasonPreset) -> Result<Seaso
         let mut settings = load_settings();
         settings.apply_preset(preset);
         save_settings(&settings).map_err(|error| error.to_string())?;
-        apply_side_effects(&settings, true)?;
+        apply_side_effects(&settings, true, true)?;
         Ok(current_state_with(settings))
     })
     .await
@@ -273,7 +276,7 @@ pub async fn import_custom_season_json(raw_json: String) -> Result<SeasonsState,
         let mut settings = load_settings();
         settings.apply_preset(preset);
         save_settings(&settings).map_err(|error| error.to_string())?;
-        apply_side_effects(&settings, true)?;
+        apply_side_effects(&settings, true, true)?;
         Ok(current_state_with(settings))
     })
     .await
@@ -298,11 +301,16 @@ mod tests {
 
     #[test]
     fn dock_patch_reflects_season_appearance_and_tint() {
-        let winter = dock_patch_for_preset(&SeasonPreset::winter());
-        assert_eq!(winter.get("appearance"), Some(&serde_json::json!("liquidGlass")));
-        assert_eq!(winter.get("iconTiles"), Some(&serde_json::json!(true)));
-        assert_eq!(winter.get("iconTileStyle"), Some(&serde_json::json!("tinted")));
-        assert_eq!(winter.get("iconTint"), Some(&serde_json::json!("#7DD3FC")));
+        let winter_default = dock_patch_for_preset(&SeasonPreset::winter());
+        assert_eq!(winter_default.get("appearance"), Some(&serde_json::json!("liquidGlass")));
+        assert_eq!(winter_default.get("iconTiles"), Some(&serde_json::json!(false)));
+
+        let mut winter_tinted = SeasonPreset::winter();
+        winter_tinted.apply_icon_tint = true;
+        let tinted = dock_patch_for_preset(&winter_tinted);
+        assert_eq!(tinted.get("iconTiles"), Some(&serde_json::json!(true)));
+        assert_eq!(tinted.get("iconTileStyle"), Some(&serde_json::json!("tinted")));
+        assert_eq!(tinted.get("iconTint"), Some(&serde_json::json!("#7DD3FC")));
 
         let off = dock_patch_for_preset(&SeasonPreset::off());
         assert_eq!(off.get("appearance"), Some(&serde_json::json!("auto")));
