@@ -568,5 +568,7 @@
   "seasonsShowInScreenshotsHint": "Дозволяє бачити сніг, маскота й гірлянду в Lightshot, Ножицях Windows, OBS та демонстрації екрана в Discord.",
   "seasonsHeroFxOn": "Ефекти ON",
   "seasonsHeroFxOff": "Ефекти OFF",
-  "seasonsHeroScreenshots": "Скріншоти"
+  "seasonsHeroScreenshots": "Скріншоти",
+  "seasonsPrimaryMonitorOnly": "Тільки на основному екрані",
+  "seasonsPrimaryMonitorOnlyHint": "Показувати сніг, замети, ялинку та маскота лише на головному моніторі — другий екран лишається чистим і економить GPU."
 }

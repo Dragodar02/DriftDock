@@ -479,6 +479,7 @@ export interface DriftDockSettings {
   weatherSync: boolean;
   pauseHotkeyEnabled: boolean;
   showInScreenshots: boolean;
+  primaryMonitorOnly: boolean;
 }
 
 export interface SeasonsState {

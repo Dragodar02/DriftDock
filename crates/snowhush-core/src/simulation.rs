@@ -1561,6 +1561,100 @@ impl SnowSimulation {
         changed
     }
 
+    /// Scoops settled dock snow along Santa's giant rolling snowball path, clearing a crisp swept
+    /// track and returning the amount of snow gathered (so the snowball visibly swells as it rolls).
+    pub fn scoop_dock_snow(&mut self, id: WindowId, center_x: f32, radius: f32) -> f32 {
+        let Some(li) = self.ids.iter().position(|&w| w == id) else {
+            return 0.0;
+        };
+        let r = radius.clamp(16.0, 76.0);
+        let mut scooped = 0.0_f32;
+        let base_y;
+        {
+            let layer = &mut self.layers[li];
+            let count = layer.count();
+            if count == 0 {
+                return 0.0;
+            }
+            let base = layer.base();
+            base_y = base.y;
+            let lo = (((center_x - r - base.x) / COLUMN_WIDTH).floor() as i64).max(0) as usize;
+            let hi = (((center_x + r - base.x) / COLUMN_WIDTH).ceil() as i64).min(count as i64 - 1) as usize;
+            for i in lo..=hi {
+                if !layer.visible[i] {
+                    continue;
+                }
+                let wx = base.x + (i as f32 + 0.5) * COLUMN_WIDTH;
+                let adx = (wx - center_x).abs();
+                if adx <= r {
+                    let t = adx / r;
+                    let floor = 0.45 + t * t * 2.4;
+                    let h = layer.heights[i];
+                    if h > floor {
+                        let taken = h - floor;
+                        scooped += taken;
+                        layer.set(i, floor);
+                    }
+                }
+            }
+            if scooped > 0.0 {
+                layer.refresh_top();
+            }
+        }
+        if scooped > 0.5 {
+            self.air.powder(V2::new(center_x, base_y + 6.0), r * 0.45, (scooped * 0.035).clamp(0.25, 0.95));
+        }
+        scooped
+    }
+
+    /// Explodes Santa's giant rolling snowball into dozens of physical flying snow clods and powder!
+    pub fn emit_snowball_pop(&mut self, x: f32, y: f32, radius: f32) {
+        let r = radius.clamp(24.0, 68.0);
+        let pieces = 28usize;
+        for k in 0..pieces {
+            if self.air.grains.len() >= MAX_GRAINS {
+                break;
+            }
+            let u = (k as f32 + 0.5) / pieces as f32;
+            // Spread across an energetic upward-and-sideways snow fountain (10°..170° plus low sprays)
+            let angle = std::f32::consts::PI * (0.04 + 0.92 * u);
+            let jitter = ((k.wrapping_mul(37) % 13) as f32 / 12.0 - 0.5) * 0.16;
+            let a = angle + jitter;
+            let speed_band = 0.55 + ((k.wrapping_mul(53) % 11) as f32 / 10.0) * 0.72;
+            let speed = (360.0 + r * 9.5) * speed_band;
+            let vx = a.cos() * speed;
+            let vy = a.sin() * speed * 1.15 + 140.0;
+            let ox = a.cos() * r * 0.45;
+            let oy = a.sin() * r * 0.45;
+            let is_clod = k % 3 != 0;
+            let size = if is_clod {
+                9.5 + ((k.wrapping_mul(19) % 7) as f32) * 1.45
+            } else {
+                5.0 + ((k.wrapping_mul(29) % 5) as f32) * 1.1
+            };
+            self.air.grains.push(Grain {
+                position: V2::new(x + ox, y + oy),
+                velocity: V2::new(vx, vy),
+                area: if is_clod { 10.0 } else { 3.0 },
+                size,
+                lump: if is_clod { 0.85 + (k % 3) as f32 * 0.12 } else { 0.0 },
+                blown: true,
+                seed: (k as f32) * 0.37,
+                bulk: false,
+                kind: Mode::Snow,
+            });
+        }
+        // Billowing burst of radial powder mist right at the pop center
+        for (ox, oy, rad, f) in [
+            (0.0, 0.0, r * 0.9, 1.45),
+            (-r * 0.65, r * 0.25, r * 0.65, 1.05),
+            (r * 0.65, r * 0.25, r * 0.65, 1.05),
+            (0.0, r * 0.65, r * 0.72, 1.15),
+        ] {
+            self.air.powder(V2::new(x + ox, y + oy), rad, f);
+        }
+    }
+
     /// Emits a delicate burst of drifting snow powder along a flying sleigh's wake.
     pub fn emit_magic_trail(&mut self, x: f32, y: f32, force: f32) {
         self.air.powder(V2::new(x, y), 9.0, force);
@@ -3893,5 +3987,14 @@ mod dock_tests {
         sim.maintain_dock_snow(DOCK_WINDOW_ID, 0.05, Some(1400.0), 42.0, None, &[], &mut [], None);
         let hcol = ((1400.0 - 200.0) / COLUMN_WIDTH) as usize;
         assert!(sim.layers[li].heights[hcol] < 0.5, "cursor failed to clear dock snow: {}", sim.layers[li].heights[hcol]);
+
+        // Rolling snowball scoops dock snow cleanly and pops into physical snow grains
+        let scooped = sim.scoop_dock_snow(DOCK_WINDOW_ID, 700.0, 36.0);
+        assert!(scooped > 10.0, "rolling snowball should scoop settled dock snow: {scooped}");
+        let scol = ((700.0 - 200.0) / COLUMN_WIDTH) as usize;
+        assert!(sim.layers[li].heights[scol] < 1.2, "snowball failed to clear center column: {}", sim.layers[li].heights[scol]);
+        let before_grains = sim.air.grains.len();
+        sim.emit_snowball_pop(700.0, 90.0, 52.0);
+        assert!(sim.air.grains.len() >= before_grains + 20, "snowball pop should burst physical snow lumps");
     }
 }

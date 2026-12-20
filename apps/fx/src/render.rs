@@ -33,7 +33,7 @@ use crate::halloween::{self, SIGN_SCALE};
 use crate::log;
 use crate::new_year;
 use driftdock_ipc::MascotKind;
-use crate::santa::{self, SpriteDraw};
+use crate::santa::{self, AuraDraw, SnowballDraw, SpriteDraw};
 use crate::seasonal_mascot;
 
 mod picture;
@@ -228,6 +228,8 @@ pub struct Gpu {
     santa_fragment: ID3D11PixelShader,
     garland_fragment: ID3D11PixelShader,
     aurora_fragment: ID3D11PixelShader,
+    santa_aura_fragment: ID3D11PixelShader,
+    snowball_fragment: ID3D11PixelShader,
     point_sampler: ID3D11SamplerState,
     santa_atlas: ID3D11ShaderResourceView,
     scenes_atlas: ID3D11ShaderResourceView,
@@ -288,6 +290,8 @@ impl Gpu {
             let santa_fragment = pixel_shader(&device, &code.santa_fragment)?;
             let garland_fragment = pixel_shader(&device, &code.garland_fragment)?;
             let aurora_fragment = pixel_shader(&device, &code.aurora_fragment)?;
+            let santa_aura_fragment = pixel_shader(&device, &code.santa_aura_fragment)?;
+            let snowball_fragment = pixel_shader(&device, &code.snowball_fragment)?;
 
             let element = |name: PCSTR, format: DXGI_FORMAT, offset: u32| D3D11_INPUT_ELEMENT_DESC {
                 SemanticName: name,
@@ -523,6 +527,8 @@ impl Gpu {
                 santa_fragment,
                 garland_fragment,
                 aurora_fragment,
+                santa_aura_fragment,
+                snowball_fragment,
                 point_sampler: point_sampler.ok_or_else(Error::empty)?,
                 santa_atlas: santa_atlas.ok_or_else(Error::empty)?,
                 scenes_atlas: scenes_atlas.ok_or_else(Error::empty)?,
@@ -828,7 +834,9 @@ impl Surface {
         aurora_alpha: f32,
         season_palette: u8,
         countdown: Option<(&[i8], f32)>,
+        aura_draw: Option<AuraDraw>,
         santa_draw: Option<SpriteDraw>,
+        snowball_draw: Option<SnowballDraw>,
         seasonal_draw: Option<(MascotKind, SpriteDraw)>,
         scene_draw: Option<SpriteDraw>,
         buddy_draw: Option<SpriteDraw>,
@@ -1078,8 +1086,10 @@ impl Surface {
                     cx += adv;
                 }
             }
-            if sleigh_draw.is_some()
+            if aura_draw.is_some()
+                || sleigh_draw.is_some()
                 || santa_draw.is_some()
+                || snowball_draw.is_some()
                 || seasonal_draw.is_some()
                 || scene_draw.is_some()
                 || buddy_draw.is_some()
@@ -1089,6 +1099,18 @@ impl Surface {
                 gpu.write(&gpu.uniforms, &uniforms)?;
                 context.IASetInputLayout(None);
                 context.VSSetShader(&gpu.santa_vertex, None);
+                if let Some(au) = aura_draw {
+                    let placement = Placement {
+                        anchor: [au.x, au.y],
+                        size: [au.width, au.height],
+                        angle: 0.0,
+                        ground: au.seed,
+                        padding: [au.intensity, au.burst],
+                    };
+                    gpu.write(&gpu.placement, &placement)?;
+                    context.PSSetShader(&gpu.santa_aura_fragment, None);
+                    context.Draw(4, 0);
+                }
                 context.PSSetShader(&gpu.santa_fragment, None);
                 context.PSSetSamplers(0, Some(&[Some(gpu.point_sampler.clone())]));
                 if let Some(sl) = sleigh_draw {
@@ -1126,6 +1148,22 @@ impl Surface {
                     gpu.write(&gpu.placement, &placement)?;
                     context.PSSetShaderResources(1, Some(&[Some(gpu.santa_atlas.clone())]));
                     context.Draw(4, 0);
+                }
+                if let Some(sb) = snowball_draw {
+                    // Quad is 1.35x diameter so Santa's poking hat & boots never clip the edges.
+                    let quad = sb.diameter * 1.35;
+                    let y_pad = (quad - sb.diameter) * 0.5;
+                    let placement = Placement {
+                        anchor: [sb.x, sb.y - y_pad],
+                        size: [quad, quad],
+                        angle: 0.0,
+                        ground: sb.growth,
+                        padding: [sb.roll_angle, sb.crack],
+                    };
+                    gpu.write(&gpu.placement, &placement)?;
+                    context.PSSetShader(&gpu.snowball_fragment, None);
+                    context.Draw(4, 0);
+                    context.PSSetShader(&gpu.santa_fragment, None);
                 }
                 if let Some((kind, s)) = seasonal_draw {
                     let atlas = match kind {
@@ -1335,11 +1373,13 @@ struct Code {
     santa_fragment: Vec<u8>,
     garland_fragment: Vec<u8>,
     aurora_fragment: Vec<u8>,
+    santa_aura_fragment: Vec<u8>,
+    snowball_fragment: Vec<u8>,
 }
 
-const SHADER_COUNT: usize = 22;
+const SHADER_COUNT: usize = 24;
 const SHADER_CACHE_MAGIC: &[u8; 4] = b"SHBC";
-const SHADER_CACHE_VERSION: u32 = 1;
+const SHADER_CACHE_VERSION: u32 = 2;
 
 fn shader_hash() -> u64 {
     let mut h: u64 = 0xcbf29ce484222325;
@@ -1444,6 +1484,8 @@ impl Code {
             santa_fragment: it.next().unwrap(),
             garland_fragment: it.next().unwrap(),
             aurora_fragment: it.next().unwrap(),
+            santa_aura_fragment: it.next().unwrap(),
+            snowball_fragment: it.next().unwrap(),
         }
     }
 
@@ -1483,6 +1525,8 @@ impl Code {
             (false, "santaFragment\0", "ps_4_0\0"),
             (false, "garlandFragment\0", "ps_4_0\0"),
             (false, "auroraFragment\0", "ps_4_0\0"),
+            (false, "santaAuraFragment\0", "ps_4_0\0"),
+            (false, "snowballFragment\0", "ps_4_0\0"),
         ];
 
         // Compile once sequentially (d3dcompiler_47 is safest single-threaded) and persist DXBC to disk.

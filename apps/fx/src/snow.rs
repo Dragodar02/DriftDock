@@ -142,6 +142,7 @@ fn apply_driftdock_preset_to_settings(dd: &DriftDockSettings, weather_condition:
     settings.snow_on_windows = p.snow_on_windows;
     settings.max_performance = !p.adaptive_fps;
     settings.show_in_screenshots = dd.show_in_screenshots;
+    settings.primary_monitor_only = dd.primary_monitor_only;
     settings.picked.mixed = false;
     settings.picked.mode = match effective_mode {
         ParticleMode::Snow | ParticleMode::None => Mode::Snow,
@@ -466,11 +467,13 @@ fn run_loop(commands: &Receiver<Command>, links: &Links, mut settings: Settings)
                 let fresh = driftdock_ipc::load_settings();
                 let prev_mode = settings.picked.mode;
                 let prev_screenshots = settings.show_in_screenshots;
+                let prev_primary_only = settings.primary_monitor_only;
                 let hotkey_changed = fresh.pause_hotkey_enabled != dd_settings.pause_hotkey_enabled;
                 dd_settings = fresh;
                 apply_driftdock_preset_to_settings(&dd_settings, cur_weather, &mut settings);
                 let mode_changed = settings.picked.mode != prev_mode;
                 let screenshots_changed = settings.show_in_screenshots != prev_screenshots;
+                let primary_only_changed = settings.primary_monitor_only != prev_primary_only;
                 if hotkey_changed {
                     unsafe {
                         let _ = PostMessageW(
@@ -482,6 +485,10 @@ fn run_loop(commands: &Receiver<Command>, links: &Links, mut settings: Settings)
                     }
                 }
                 let fx = FxFeatures::from_preset(&dd_settings.active, dd_settings.weather_sync);
+                if primary_only_changed {
+                    screens = sync_screens(&gpu, &settings, &full_screen, screens, &mut stranded, layer, false);
+                    light_at = 0;
+                }
                 let modes = settings.picked.modes();
                 let dir = screens.first().map_or(-1.0, |s| s.simulation.breeze_direction());
                 let intensity = settings.intensity as f32 / 100.0;
@@ -536,7 +543,7 @@ fn run_loop(commands: &Receiver<Command>, links: &Links, mut settings: Settings)
                 recover_at = Some(now);
             }
             // In case a display change went unannounced.
-            let current = monitors(over_taskbar(&settings, &screens), &full_screen);
+            let current = active_monitors(&settings, over_taskbar(&settings, &screens), &full_screen);
             if current.len() != screens.len() || screens.iter().any(|screen| !current.contains(&screen.monitor)) {
                 DISPLAYS_CHANGED.set(true);
             }
@@ -818,6 +825,18 @@ fn over_taskbar(settings: &Settings, screens: &[Screen]) -> bool {
     settings.behind_taskbar || screens.first().map_or(settings.picked.modes().contains(&Mode::Rain), |screen| screen.simulation.raining())
 }
 
+fn active_monitors(settings: &Settings, over: bool, full_screen: &HashSet<String>) -> Vec<Monitor> {
+    let mut displays = monitors(over, full_screen);
+    if settings.primary_monitor_only && displays.len() > 1 {
+        let primary_idx = displays
+            .iter()
+            .position(|m| m.bounds.left == 0 && m.bounds.top == 0)
+            .unwrap_or(0);
+        displays = vec![displays.swap_remove(primary_idx)];
+    }
+    displays
+}
+
 fn sync_screens(
     gpu: &Gpu,
     settings: &Settings,
@@ -833,7 +852,7 @@ fn sync_screens(
     }
     let mut spare = std::mem::take(stranded);
     let mut result = Vec::new();
-    let displays = monitors(over_taskbar(settings, &current), full_screen);
+    let displays = active_monitors(settings, over_taskbar(settings, &current), full_screen);
     for monitor in displays.iter().cloned() {
         let kept = current.iter().position(|screen| screen.monitor.name == monitor.name);
         let simulation = match kept.map(|i| current.swap_remove(i)) {

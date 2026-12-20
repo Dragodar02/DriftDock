@@ -548,6 +548,16 @@ export function SeasonsSection({ t, onDockConfigSynced, onSeasonVisualChange }: 
             }
           />
         </SubRow>
+
+        <SubRow label={t.seasonsPrimaryMonitorOnly} hint={t.seasonsPrimaryMonitorOnlyHint} open={settings.fxEnabled}>
+          <Toggle
+            label={t.seasonsPrimaryMonitorOnly}
+            checked={settings.primaryMonitorOnly}
+            onChange={(primaryMonitorOnly) =>
+              updateSettings((cur) => ({ ...cur, primaryMonitorOnly }), false, true)
+            }
+          />
+        </SubRow>
       </Card>
 
       <Card title={t.seasonsGroupAtmosphere}>

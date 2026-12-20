@@ -420,7 +420,9 @@ impl Screen {
         let mut changed = self.simulation.step(dt, cursor);
         let mut dock_animating = false;
         let mut santa_lively = false;
+        let mut aura_draw = None;
         let mut santa_draw = None;
+        let mut snowball_draw = None;
         let mut seasonal_draw = None;
         let mut scene_draw = None;
         let mut buddy_draw = None;
@@ -494,6 +496,7 @@ impl Screen {
         let menubar_zone = self.ipc_menubar_zone(bridge_snap).or_else(|| self.muelle_menubar_zone());
         let mut santa_ground_x = None;
         let mut santa_splash = None;
+        let mut santa_scoop: Option<(f32, f32)> = None;
         let mut pending_meta: Vec<f32> = Vec::new();
         let mut pending_steps: Vec<(f32, f32)> = Vec::new();
         let local_time = unsafe { GetLocalTime() };
@@ -527,7 +530,9 @@ impl Screen {
                 music_playing,
                 santa_input,
             );
+            aura_draw = out.aura;
             santa_draw = out.santa;
+            snowball_draw = out.snowball;
             scene_draw = out.scene;
             buddy_draw = out.buddy;
             prop_draw = out.prop;
@@ -537,12 +542,17 @@ impl Screen {
             changed |= out.events.dirty;
             santa_ground_x = out.events.ground_x;
             santa_splash = out.events.splash;
+            santa_scoop = out.events.scoop;
             if let Some((tx, ty, force)) = out.events.trail {
                 self.simulation.emit_magic_trail(tx, ty, force);
                 changed = true;
             }
             if let Some((bx, by, vx, vy)) = out.events.snowball {
                 self.simulation.emit_santa_snowball(bx, by, vx, vy);
+                changed = true;
+            }
+            if let Some((px, py, pr)) = out.events.snowball_pop {
+                self.simulation.emit_snowball_pop(px, py, pr);
                 changed = true;
             }
             if let Some((fx, fy)) = out.events.firework {
@@ -592,6 +602,12 @@ impl Screen {
                 &mut pending_steps,
                 santa_splash,
             );
+            if let Some((sx, sr)) = santa_scoop {
+                if self.simulation.scoop_dock_snow(MUELLE_DOCK, sx, sr) > 0.01 {
+                    self.santa_footprints.retain(|fp| (fp[0] - sx).abs() >= sr);
+                    changed = true;
+                }
+            }
             for ((step_x, strength), meta) in pending_steps.into_iter().zip(pending_meta) {
                 if strength > 0.12 {
                     if self.santa_footprints.len() >= MAX_FOOTPRINTS {
@@ -696,7 +712,9 @@ impl Screen {
             aurora_alpha,
             season_palette,
             countdown,
+            aura_draw,
             santa_draw,
+            snowball_draw,
             seasonal_draw,
             scene_draw,
             buddy_draw,

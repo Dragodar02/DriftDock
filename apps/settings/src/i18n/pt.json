@@ -568,5 +568,7 @@
   "seasonsShowInScreenshotsHint": "Allows snow, mascots and garland to appear in Lightshot, Snipping Tool, OBS and Discord screen sharing.",
   "seasonsHeroFxOn": "FX Active",
   "seasonsHeroFxOff": "FX Paused",
-  "seasonsHeroScreenshots": "Screenshots"
+  "seasonsHeroScreenshots": "Screenshots",
+  "seasonsPrimaryMonitorOnly": "Primary display only",
+  "seasonsPrimaryMonitorOnlyHint": "Show snow, drifts, tree, and mascot only on your main monitor, leaving secondary displays clean and saving GPU."
 }

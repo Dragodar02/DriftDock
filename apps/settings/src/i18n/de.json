@@ -568,5 +568,7 @@
   "seasonsShowInScreenshotsHint": "Zeigt Schnee, Maskottchen und Lichterkette in Lightshot, Snipping Tool, OBS und Discord.",
   "seasonsHeroFxOn": "Effekte AN",
   "seasonsHeroFxOff": "Effekte AUS",
-  "seasonsHeroScreenshots": "Screenshots"
+  "seasonsHeroScreenshots": "Screenshots",
+  "seasonsPrimaryMonitorOnly": "Nur auf dem Hauptbildschirm",
+  "seasonsPrimaryMonitorOnlyHint": "Schnee, Verwehungen, Baum und Maskottchen nur auf dem Hauptmonitor anzeigen — Zweitbildschirme bleiben sauber und sparen GPU."
 }

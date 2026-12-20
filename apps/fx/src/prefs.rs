@@ -32,6 +32,8 @@ pub struct Settings {
     /// The snow settles at the bottom of the screen, under the taskbar, for a taskbar made see-through, as by TranslucentTB.
     pub behind_taskbar: bool,
     pub show_in_screenshots: bool,
+    /// Render atmospheric overlays only on the primary display (leaves secondary screens untouched).
+    pub primary_monitor_only: bool,
     /// The snow also settles on what the desktop draws without a window of its own: a selection dragged across it.
     pub selection: bool,
     /// Snow lies in the wallpaper's picture: Accumulate's Wallpaper.
@@ -96,6 +98,7 @@ impl Settings {
             over_full_screen: read(w!("showOverFullScreen")).is_some_and(|v| v != 0),
             behind_taskbar: read(w!("behindTaskbar")).is_some_and(|v| v != 0),
             show_in_screenshots: read(w!("showInScreenshots")).is_some_and(|v| v != 0),
+            primary_monitor_only: false,
             // Before Deep Interaction meant the wallpaper's depth, it meant snow settling on a selection on the desktop.
             selection: read(w!("settleSelection")).or(read(w!("deepInteraction"))).is_some_and(|v| v != 0),
             wallpaper: read(w!("settleWallpaper")).is_some_and(|v| v != 0),

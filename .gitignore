@@ -1,5 +1,4 @@
-/target
-/apps/fx/target
+target/
 /dist
 /apps/settings/dist
 node_modules/

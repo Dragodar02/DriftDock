@@ -238,6 +238,29 @@ pub struct SpriteDraw {
     pub flip_x: bool,
 }
 
+/// Twinkling holiday stars and gentle frosted halo drawn behind Santa.
+#[derive(Clone, Copy, Debug)]
+pub struct AuraDraw {
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+    pub intensity: f32,
+    pub burst: f32,
+    pub seed: f32,
+}
+
+/// Giant rolling packed snowball containing Santa as he gathers dock snow before popping!
+#[derive(Clone, Copy, Debug)]
+pub struct SnowballDraw {
+    pub x: f32,
+    pub y: f32,
+    pub diameter: f32,
+    pub roll_angle: f32,
+    pub crack: f32,
+    pub growth: f32,
+}
+
 #[derive(Clone, Copy, Debug, Default)]
 pub struct SantaInput {
     /// True on the frame the user left-clicks (edge-triggered, no global mouse hook).
@@ -287,6 +310,10 @@ pub struct SantaEvents {
     pub firework: Option<(f32, f32)>,
     /// Live golden sparkler sparks right at Santa's hand: (x, y).
     pub sparkler: Option<(f32, f32)>,
+    /// Rolling giant snowball scoops settled dock snow: (center_x, radius).
+    pub scoop: Option<(f32, f32)>,
+    /// Giant snowball pops into an explosive fountain of snow lumps & powder: (x, y, radius).
+    pub snowball_pop: Option<(f32, f32, f32)>,
 }
 
 impl SantaEvents {
@@ -304,8 +331,11 @@ impl SantaEvents {
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct SantaOutput {
+    pub aura: Option<AuraDraw>,
     pub santa: Option<SpriteDraw>,
     pub scene: Option<SpriteDraw>,
+    /// Giant rolling snowball drawn in place of Santa while he rolls & collects dock snow.
+    pub snowball: Option<SnowballDraw>,
     /// Standalone mini-snowman buddy built by Santa on the dock!
     pub buddy: Option<SpriteDraw>,
     /// Extra wide prop drawn from scenes_atlas (e.g. descending parachute gift during rare event).
@@ -344,9 +374,10 @@ enum MoveKind {
     Fishing,
     MusicVibe,
     BuildSnowman,
+    SnowballRoll,
 }
 
-const DOCK_MOVES: [MoveKind; 20] = [
+const DOCK_MOVES: [MoveKind; 21] = [
     MoveKind::Cookie,
     MoveKind::Milk,
     MoveKind::BedNap,
@@ -360,6 +391,7 @@ const DOCK_MOVES: [MoveKind; 20] = [
     MoveKind::Fishing,
     MoveKind::MusicVibe,
     MoveKind::BuildSnowman,
+    MoveKind::SnowballRoll,
     MoveKind::Hopak,
     MoveKind::Disco,
     MoveKind::Breakdance,
@@ -407,6 +439,19 @@ enum Action {
     CatchCelebrate { elapsed: f32, duration: f32 },
     BuildSnowman { elapsed: f32, duration: f32, spawned: bool },
     Surprised { elapsed: f32, duration: f32 },
+    /// Turbo sprint -> transforms into a growing rolling snowball that gathers dock snow -> pops into flying snow!
+    SnowballRoll {
+        /// 0 = turbo sprint acceleration, 1 = rolling & gathering snow, 2 = pre-pop swell & crack, 3 = popped pop-out landing
+        stage: u8,
+        elapsed: f32,
+        speed: f32,
+        phase: f32,
+        radius: f32,
+        roll_angle: f32,
+        roll_dur: f32,
+        said_go: bool,
+        popped: bool,
+    },
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -511,6 +556,11 @@ pub struct Santa {
     interaction_boost: f32,
     incoming: Option<IncomingSnowball>,
     pending_revenge: Option<(f32, f32, f32)>,
+    star_timer: f32,
+    star_active: f32,
+    star_intensity: f32,
+    star_burst: f32,
+    star_seed: f32,
 }
 
 fn cubic(p0: (f32, f32), p1: (f32, f32), p2: (f32, f32), p3: (f32, f32), t: f32) -> ((f32, f32), (f32, f32)) {
@@ -576,6 +626,11 @@ impl Santa {
             interaction_boost: 0.0,
             incoming: None,
             pending_revenge: None,
+            star_timer: 4.5,
+            star_active: 0.0,
+            star_intensity: 0.0,
+            star_burst: 0.0,
+            star_seed: ((seed & 0xFF) as f32) * 0.13 + 1.0,
         }
     }
 
@@ -755,6 +810,10 @@ impl Santa {
             let x = (s.x + 13.0).clamp(60.0, view_w - 60.0);
             let y = (s.y + head_h + lift).min(view_h - SPEECH_H - 6.0);
             (x, y)
+        } else if let Action::SnowballRoll { radius, .. } = self.action {
+            let x = (self.x + 13.0).clamp(60.0, view_w - 60.0);
+            let y = (70.0 + radius * 2.0 + 6.0 + lift).min(view_h - SPEECH_H - 6.0);
+            (x, y)
         } else if let Some(sl) = sleigh_draw {
             let sl_dir = if sl.flip_x { -1.0 } else { 1.0 };
             let sl_scale = sl.width / SLEIGH_W;
@@ -842,6 +901,21 @@ impl Santa {
                     Action::BuildSnowman { elapsed: 0.0, duration: self.range(4.2, 5.2), spawned: false }
                 }
             }
+            MoveKind::SnowballRoll => self.start_snowball_roll(0, 155.0),
+        }
+    }
+
+    fn start_snowball_roll(&mut self, initial_stage: u8, initial_speed: f32) -> Action {
+        Action::SnowballRoll {
+            stage: initial_stage,
+            elapsed: 0.0,
+            speed: initial_speed,
+            phase: 0.0,
+            radius: 26.0,
+            roll_angle: 0.0,
+            roll_dur: self.range(2.2, 3.1),
+            said_go: false,
+            popped: false,
         }
     }
 
@@ -1154,7 +1228,7 @@ impl Santa {
         view_w: f32,
         view_h: f32,
         ev: &mut SantaEvents,
-    ) -> (SpriteDraw, bool) {
+    ) -> (Option<SpriteDraw>, bool, Option<SnowballDraw>) {
         self.blink_timer -= dt;
         let blinking = self.blink_timer < 0.18;
         if self.blink_timer <= 0.0 {
@@ -1163,6 +1237,8 @@ impl Santa {
 
         let mut frame = F_IDLE;
         let mut is_scene = false;
+        let mut hide_santa = false;
+        let mut snowball_draw: Option<SnowballDraw> = None;
         let mut hop_y = 0.0_f32;
         let mut sx = 1.0_f32;
         let mut sy = 1.0_f32;
@@ -1170,6 +1246,8 @@ impl Santa {
         let mut grounded = true;
         let mut finished_just_walked: Option<bool> = None;
         let mut pending_say: Option<(u32, f32, bool)> = None;
+        let mut morph_to_snowball = false;
+        let mut trigger_star_burst: f32 = 0.0;
 
         match &mut self.action {
             Action::Idle { elapsed, duration } => {
@@ -1223,6 +1301,10 @@ impl Santa {
                         let side = if self.next_left { 1.0 } else { 2.0 };
                         self.next_left = !self.next_left;
                         ev.push_step(self.last_step_x, sdir * side);
+                    }
+                    // At full sprint speed with open dock runway, curl into a giant snow-gathering snowball!
+                    if *gait == WalkGait::Dash && *phase >= 4.2 && dx.abs() >= 250.0 && self.parachute.is_none() {
+                        morph_to_snowball = true;
                     }
                 }
             }
@@ -1811,22 +1893,171 @@ impl Santa {
                     finished_just_walked = Some(false);
                 }
             }
+            Action::SnowballRoll {
+                stage,
+                elapsed,
+                speed,
+                phase,
+                radius,
+                roll_angle,
+                roll_dur,
+                said_go,
+                popped,
+            } => {
+                ev.lively = true;
+                ev.dirty = true;
+                if *stage == 0 {
+                    // Stage 0: Turbo sprint acceleration up to max speed!
+                    if *elapsed == 0.0 {
+                        let room_ahead = if self.dir > 0.0 { max_x - self.x } else { self.x - min_x };
+                        let room_behind = if self.dir > 0.0 { self.x - min_x } else { max_x - self.x };
+                        if room_ahead < 340.0 && room_behind > room_ahead {
+                            self.dir = -self.dir;
+                        }
+                    }
+                    *elapsed += dt;
+                    *speed = (*speed + dt * 225.0).min(305.0);
+                    let step = *speed * dt;
+                    self.x = (self.x + self.dir * step).clamp(min_x, max_x);
+                    *phase += dt * (*speed * 0.14);
+                    frame = if (*phase as i32) & 1 == 0 { F_WALK1 } else { F_WALK2 };
+                    hop_y = (*phase * PI).sin().abs() * 8.5 * scale;
+                    angle = -self.dir * 0.21 + (*phase * PI).sin() * 0.07;
+                    if !*said_go {
+                        *said_go = true;
+                        pending_say = Some((SP_LETS_GO, 1.9, true));
+                    }
+                    trigger_star_burst = trigger_star_burst.max(0.50);
+                    while (self.x - self.last_step_x).abs() >= STRIDE * 1.15 {
+                        let sdir = (self.x - self.last_step_x).signum();
+                        self.last_step_x += sdir * STRIDE * 1.15;
+                        let side = if self.next_left { 1.0 } else { 2.0 };
+                        self.next_left = !self.next_left;
+                        ev.push_step(self.last_step_x, sdir * side);
+                    }
+                    let near_edge = (self.dir > 0.0 && self.x >= max_x - 160.0) || (self.dir < 0.0 && self.x <= min_x + 160.0);
+                    if *elapsed >= 0.68 || (*speed >= 285.0 && *elapsed >= 0.45) || near_edge {
+                        *stage = 1;
+                        *elapsed = 0.0;
+                        *radius = 27.0;
+                        *roll_angle = 0.0;
+                        ev.splash = Some((self.x, 1.1));
+                    }
+                } else if *stage == 1 {
+                    // Stage 1: Curled inside giant rolling snowball, scooping up settled dock snow & growing!
+                    *elapsed += dt;
+                    hide_santa = true;
+                    grounded = false;
+                    *speed = (*speed - dt * 16.0).max(210.0);
+                    let step = *speed * dt;
+                    self.x = (self.x + self.dir * step).clamp(min_x + 28.0, max_x - 28.0);
+                    self.last_step_x = self.x;
+                    *roll_angle -= self.dir * step / (*radius).max(18.0);
+                    *radius = (*radius + step * 0.048).min(58.0);
+                    ev.scoop = Some((self.x, *radius * 1.25));
+                    self.trail_acc += dt;
+                    if self.trail_acc >= 0.042 {
+                        self.trail_acc = 0.0;
+                        ev.trail = Some((self.x - self.dir * (*radius * 0.72), ground_y + *radius * 0.45, 0.85));
+                    }
+                    let growth = ((*radius - 27.0) / 31.0).clamp(0.0, 1.0);
+                    snowball_draw = Some(SnowballDraw {
+                        x: self.x,
+                        y: ground_y - 4.0,
+                        diameter: *radius * 2.0,
+                        roll_angle: *roll_angle,
+                        crack: 0.0,
+                        growth,
+                    });
+                    let hit_edge = (self.dir > 0.0 && self.x >= max_x - 42.0) || (self.dir < 0.0 && self.x <= min_x + 42.0);
+                    if *elapsed >= *roll_dur || *radius >= 57.5 || hit_edge {
+                        *stage = 2;
+                        *elapsed = 0.0;
+                    }
+                } else if *stage == 2 {
+                    // Stage 2: Brakes sharply, swells & cracks with icy glow right before exploding!
+                    *elapsed += dt;
+                    hide_santa = true;
+                    grounded = false;
+                    *speed *= (1.0 - dt * 9.0).max(0.0);
+                    let step = *speed * dt;
+                    self.x = (self.x + self.dir * step).clamp(min_x + 28.0, max_x - 28.0);
+                    *roll_angle -= self.dir * step / (*radius).max(18.0);
+                    let crack = (*elapsed / 0.34).clamp(0.0, 1.0);
+                    let swell = 1.0 + crack * 0.16 + (crack * PI * 6.0).sin().abs() * 0.04;
+                    let growth = ((*radius - 27.0) / 31.0).clamp(0.0, 1.0);
+                    trigger_star_burst = trigger_star_burst.max(0.75 + crack * 0.25);
+                    snowball_draw = Some(SnowballDraw {
+                        x: self.x,
+                        y: ground_y - 4.0,
+                        diameter: *radius * 2.0 * swell,
+                        roll_angle: *roll_angle,
+                        crack,
+                        growth,
+                    });
+                    if *elapsed >= 0.34 {
+                        *stage = 3;
+                        *elapsed = 0.0;
+                    }
+                } else {
+                    // Stage 3: BOOM! Explosive snow burst in all directions & Santa pops out spinning!
+                    *elapsed += dt;
+                    if !*popped {
+                        *popped = true;
+                        ev.snowball_pop = Some((self.x, ground_y + *radius * 0.85, *radius));
+                        ev.splash = Some((self.x, 1.85));
+                        pending_say = Some((SP_BOOM, 2.5, true));
+                        trigger_star_burst = 1.0;
+                    }
+                    let pop_air = 0.54;
+                    if *elapsed < pop_air {
+                        let u = (*elapsed / pop_air).clamp(0.0, 1.0);
+                        grounded = false;
+                        frame = F_JUMP;
+                        hop_y = 4.0 * u * (1.0 - u) * 76.0;
+                        angle = u * TAU * self.dir;
+                        sx = 0.90 + 0.12 * (u - 0.5).abs() * 2.0;
+                        sy = 1.12 - 0.12 * (u - 0.5).abs() * 2.0;
+                    } else {
+                        is_scene = true;
+                        frame = SC_SANTA_SURPRISED;
+                        let u = ((*elapsed - pop_air) / 0.56).clamp(0.0, 1.0);
+                        angle = (u * PI * 4.0).sin() * 0.09 * (1.0 - u);
+                        sx = 1.0 + (1.0 - u) * 0.14;
+                        sy = 1.0 - (1.0 - u) * 0.11;
+                    }
+                    if *elapsed >= pop_air + 0.56 {
+                        finished_just_walked = Some(false);
+                    }
+                }
+            }
         }
 
+        if trigger_star_burst > self.star_burst {
+            self.star_burst = trigger_star_burst;
+        }
         if let Some((sp_fr, sp_dur, force)) = pending_say {
             self.say(sp_fr, sp_dur, mini, force);
         }
         if grounded && !mini {
             ev.ground_x = Some(self.x);
         }
-        if let Some(just_walked) = finished_just_walked {
+        if morph_to_snowball && self.next_f32() < 0.65 {
+            self.action = self.start_snowball_roll(1, 265.0);
+            self.say(SP_WHEEE, 2.1, false, true);
+            ev.splash = Some((self.x, 1.05));
+            ev.dirty = true;
+        } else if let Some(just_walked) = finished_just_walked {
             self.pick_next(min_x, max_x, just_walked, mini, local_hour, music_playing, cursor, view_w, view_h);
             ev.dirty = true;
+        }
+        if hide_santa {
+            return (None, false, snowball_draw);
         }
         let y_off = if mini { -1.0 + hop_y.min(3.0) } else { -3.0 + hop_y };
         let (bw, bh) = if is_scene { (SCENES_W, SCENES_H) } else { (BASE_W, BASE_H) };
         (
-            SpriteDraw {
+            Some(SpriteDraw {
                 x: self.x,
                 y: ground_y + y_off,
                 width: bw * scale * sx,
@@ -1834,9 +2065,65 @@ impl Santa {
                 angle,
                 frame,
                 flip_x: self.dir < 0.0,
-            },
+            }),
             is_scene,
+            snowball_draw,
         )
+    }
+
+    /// Updates occasional magical twinkling star backdrop & festive burst aura behind Santa.
+    fn step_aura(&mut self, dt: f32, anchor_x: f32, anchor_y: f32, base_h: f32, mini: bool) -> Option<AuraDraw> {
+        if mini {
+            return None;
+        }
+        self.star_burst = (self.star_burst - dt * 0.85).max(0.0);
+        if self.star_active > 0.0 {
+            self.star_active = (self.star_active - dt).max(0.0);
+        } else {
+            self.star_timer -= dt;
+            if self.star_timer <= 0.0 {
+                self.star_active = self.range(3.6, 5.4);
+                self.star_timer = self.range(13.0, 22.0);
+                self.star_seed += 1.37;
+            }
+        }
+        let festive_action = matches!(
+            self.action,
+            Action::SnowballRoll { .. }
+                | Action::Firework { .. }
+                | Action::MusicVibe { .. }
+                | Action::Guitar { .. }
+                | Action::Hopak { .. }
+                | Action::Disco { .. }
+                | Action::Breakdance { .. }
+                | Action::CatchCelebrate { .. }
+                | Action::Jump { flip: true, .. }
+        );
+        let target = if self.star_burst > 0.08 {
+            1.0
+        } else if festive_action {
+            0.88
+        } else if self.star_active > 0.0 {
+            0.76
+        } else {
+            0.0
+        };
+        let rate = if target > self.star_intensity { 3.2 } else { 1.7 };
+        self.star_intensity += (target - self.star_intensity) * (1.0 - (-dt * rate).exp());
+        if self.star_intensity <= 0.01 {
+            self.star_intensity = 0.0;
+            return None;
+        }
+        let size = (base_h * 1.95).clamp(148.0, 210.0);
+        Some(AuraDraw {
+            x: anchor_x,
+            y: anchor_y - size * 0.22,
+            width: size * 1.12,
+            height: size,
+            intensity: self.star_intensity,
+            burst: self.star_burst,
+            seed: self.star_seed,
+        })
     }
 
     /// Checks if cursor `(cx, cy)` lies over Santa's grounded hitbox on the dock.
@@ -2034,9 +2321,10 @@ impl Santa {
                 *duration = 0.92;
                 ev.splash = Some((self.x, 1.25));
                 self.say(SP_OOPS, 2.0, false, true);
-            } else if self.parachute.is_none() && !matches!(self.action, Action::Firework { .. }) {
+            } else if self.parachute.is_none() && !matches!(self.action, Action::Firework { .. } | Action::SnowballRoll { .. }) {
                 self.dir = if cx >= self.x { 1.0 } else { -1.0 };
-                let pick = self.click_cycle % 4;
+                self.star_burst = 0.85;
+                let pick = self.click_cycle % 5;
                 self.click_cycle = self.click_cycle.wrapping_add(1);
                 match pick {
                     0 => {
@@ -2055,6 +2343,10 @@ impl Santa {
                         self.say(SP_WHEEE, 2.1, false, true);
                     }
                     1 => {
+                        // High-speed sprint -> giant snow-gathering snowball -> explosive pop!
+                        self.action = self.start_snowball_roll(0, 175.0);
+                    }
+                    2 => {
                         // Instant funny dance!
                         self.action = if self.next_f32() < 0.5 {
                             Action::Hopak { elapsed: 0.0, duration: 3.6, last_beat: -1 }
@@ -2063,7 +2355,7 @@ impl Santa {
                         };
                         self.say(SP_DANCE, 2.2, false, true);
                     }
-                    2 => {
+                    3 => {
                         // Playful snowball tossed right back toward cursor area!
                         let tx = (cx + self.dir * 120.0).clamp(80.0, view_w - 80.0);
                         let ty = (cy + 260.0).clamp(240.0, view_h - 100.0);
@@ -2266,7 +2558,7 @@ impl Santa {
                     self.say(fr, 1.9, false, true);
                 } else if self.wave_cooldown <= 0.0
                     && wave_hit
-                    && !matches!(self.action, Action::Jump { .. } | Action::BedNap { .. } | Action::Firework { .. })
+                    && !matches!(self.action, Action::Jump { .. } | Action::BedNap { .. } | Action::Firework { .. } | Action::SnowballRoll { .. })
                 {
                     self.wave_cooldown = 1.15;
                     self.startle_cooldown = 1.6;
@@ -2317,7 +2609,7 @@ impl Santa {
                     }
                 }
 
-                let (draw, is_scene) = self.step_grounded_action(
+                let (draw, is_scene, snowball_draw) = self.step_grounded_action(
                     dt,
                     min_x,
                     max_x,
@@ -2333,11 +2625,22 @@ impl Santa {
                     view_h,
                     &mut out.events,
                 );
-                if is_scene {
-                    out.scene = Some(draw);
-                } else {
-                    out.santa = Some(draw);
+                if let Some(d) = draw {
+                    if is_scene {
+                        out.scene = Some(d);
+                    } else {
+                        out.santa = Some(d);
+                    }
                 }
+                out.snowball = snowball_draw;
+                let (ax, ay, ah) = if let Some(sb) = snowball_draw {
+                    (sb.x, sb.y, sb.diameter.max(88.0))
+                } else if let Some(d) = draw {
+                    (d.x, d.y, d.height)
+                } else {
+                    (self.x, ground_y, BASE_H)
+                };
+                out.aura = self.step_aura(dt, ax, ay, ah, false);
 
                 if self.speech.is_none() && self.speech_cooldown <= 0.0 && matches!(self.action, Action::Idle { .. } | Action::Walk { .. }) {
                     self.say_random_chill(false);
@@ -2650,7 +2953,7 @@ impl Santa {
                             self.incoming = Some(inc);
                         }
                     }
-                    let (draw, _) = self.step_grounded_action(
+                    let (draw, _, _) = self.step_grounded_action(
                         dt,
                         min_x,
                         max_x,
@@ -2666,7 +2969,7 @@ impl Santa {
                         view_h,
                         &mut out.events,
                     );
-                    out.santa = Some(draw);
+                    out.santa = draw;
                     if self.speech.is_none() && self.speech_cooldown <= 0.0 {
                         self.say_random_chill(true);
                     }
@@ -3220,5 +3523,42 @@ mod tests {
         }
         assert!(saw_reaction, "Santa must dodge or react to incoming snowball");
         assert!(saw_revenge_throw, "Santa must hurl a revenge snowball back toward cursor");
+    }
+
+    #[test]
+    fn snowball_roll_gathers_snow_pops_and_emits_star_aura() {
+        let mut s = Santa::new(505);
+        let dock = Some(DockZone { left: 200.0, right: 2300.0, top: 70.0 });
+        s.step(1.0 / 60.0, 2560.0, 1440.0, dock, None, [0.0; 4], None, 15, false);
+        s.action = s.start_snowball_roll(0, 160.0);
+
+        let mut max_diam = 0.0_f32;
+        let mut saw_scoop = false;
+        let mut saw_crack = false;
+        let mut saw_pop = false;
+        let mut saw_aura = false;
+        for _ in 0..420 {
+            let out = s.step(1.0 / 60.0, 2560.0, 1440.0, dock, None, [0.0; 4], None, 15, false);
+            if let Some(sb) = out.snowball {
+                max_diam = max_diam.max(sb.diameter);
+                if sb.crack > 0.2 {
+                    saw_crack = true;
+                }
+            }
+            if out.events.scoop.is_some() {
+                saw_scoop = true;
+            }
+            if out.events.snowball_pop.is_some() {
+                saw_pop = true;
+            }
+            if out.aura.is_some_and(|a| a.intensity > 0.2) {
+                saw_aura = true;
+            }
+        }
+        assert!(saw_scoop, "rolling snowball must scoop dock snow");
+        assert!(max_diam > 85.0, "rolling snowball must visibly grow: max_diam={max_diam}");
+        assert!(saw_crack, "snowball must crack/swell before popping");
+        assert!(saw_pop, "snowball must explode into flying snow at the end");
+        assert!(saw_aura, "Santa must emit twinkling star aura during snowball roll & pop");
     }
 }

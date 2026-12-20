@@ -568,5 +568,7 @@
   "seasonsShowInScreenshotsHint": "Pozwala uchwycić śnieg, maskotkę i girlandę w Lightshot, Narzędziu Wycinanie, OBS oraz Discordzie.",
   "seasonsHeroFxOn": "Efekty ON",
   "seasonsHeroFxOff": "Efekty OFF",
-  "seasonsHeroScreenshots": "Zrzuty ekranu"
+  "seasonsHeroScreenshots": "Zrzuty ekranu",
+  "seasonsPrimaryMonitorOnly": "Tylko na głównym ekranie",
+  "seasonsPrimaryMonitorOnlyHint": "Wyświetlaj śnieg, zaspy, choinkę i maskotkę tylko na głównym monitorze — pozostałe ekrany pozostają czyste i oszczędzają GPU."
 }

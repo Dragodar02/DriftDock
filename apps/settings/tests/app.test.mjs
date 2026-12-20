@@ -129,7 +129,7 @@ function fixture(section = "menubar", config = {}, save = async () => { }, galle
           case "get_driftdock_settings": return {
             settings: {
               revision: 1, fxEnabled: true, activeSeason: "winter", language: "auto",
-              autoSeason: false, weatherSync: false, pauseHotkeyEnabled: true, showInScreenshots: false,
+              autoSeason: false, weatherSync: false, pauseHotkeyEnabled: true, showInScreenshots: false, primaryMonitorOnly: false,
               active: {
                 id: "winter", name: "Winter", dockAppearance: "liquidGlass", applyIconTint: true,
                 iconTint: "#7DD3FC", particleMode: "snow", intensity: 55, snowOnWindows: true,

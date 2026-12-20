@@ -2,6 +2,13 @@
 
 All notable changes to **DriftDock** are documented in this file.
 
+## [1.3.0] — Santa Giant Snowball Roll, Twinkling Star Aura & Primary-Display-Only FX
+
+### Added
+- **Santa Giant Rolling Snowball & Explosive Pop:** When Santa accelerates to maximum sprint speed along the dock (or in his move rotation / 2nd click), he transforms into a growing, rotating packed-snow sphere (complete with spinning Santa hat pom-pom and boots poking out), physically **scoops up settled dock snow** as it rolls and swells, forms glowing frost cracks, and **pops into a 360° fountain of flying snow clods** while Santa pops out spinning!
+- **Twinkling Holiday Stars Backdrop (`santaAuraFragment`):** Occasional soft magical halo and 10 crisp 4-point twinkling holiday stars (gold, ice cyan, starlight white, aurora lilac) animate smoothly behind Santa during dances, snowball charge/pop bursts, fireworks, and cozy ambient moments.
+- **Primary Display Only FX Toggle (`primaryMonitorOnly`):** Live hot-reload switch in **Seasons & FX** to restrict snow, drifts, tree, and mascot overlays strictly to your main monitor — leaving secondary displays completely clean and cutting multi-monitor GPU/RAM load in half.
+
 ## [1.2.0] — Adaptive Seasonal Liquid Glass Settings & Screenshot Capture Toggle
 
 ### Added

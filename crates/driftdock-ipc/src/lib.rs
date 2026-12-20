@@ -311,6 +311,8 @@ pub struct DriftDockSettings {
     pub pause_hotkey_enabled: bool,
     /// Allow atmospheric overlay (snow, mascot, garland) to appear in screenshots & screen recordings.
     pub show_in_screenshots: bool,
+    /// Restrict the atmospheric FX overlay (snow, drifts, tree, mascot) to the primary display only.
+    pub primary_monitor_only: bool,
 }
 
 impl Default for DriftDockSettings {
@@ -326,6 +328,7 @@ impl Default for DriftDockSettings {
             weather_sync: false,
             pause_hotkey_enabled: true,
             show_in_screenshots: false,
+            primary_monitor_only: false,
         }
     }
 }

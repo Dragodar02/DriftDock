@@ -1555,3 +1555,193 @@ float4 pumpkinFragment(PumpkinOut i) : SV_Target {
     float halo = lantern.w * 0.3 * flame * exp(-dot(d, d));
     return color + float4(candle * halo, halo) * (1.0 - color.a);
 }
+
+// Twinkling holiday stars and gentle magic frosted halo rendered behind Santa during festive actions,
+// snowball charge/pop bursts, and occasional cozy ambient sparkles.
+// Placement fields: signSpan.x = master intensity (0..1), signSpan.y = style/burst boost (0..1), signGround = phase seed.
+float4 santaAuraFragment(SignOut i) : SV_Target {
+    float intensity = saturate(signSpan.x);
+    if (intensity <= 0.005) discard;
+    float burst = saturate(signSpan.y);
+    float seed = signGround;
+
+    // Quad local coords centered at (0,0) in [-1, 1]
+    float2 p = float2((i.uv.x - 0.5) * 2.0, (0.5 - i.uv.y) * 2.0);
+    float r2 = dot(p, p);
+    float edgeFade = smoothstep(1.0, 0.58, length(p));
+    if (edgeFade <= 0.002) discard;
+
+    // Soft airy winter-gold + icy-cyan radial halo behind Santa
+    float halo = exp(-r2 * (3.1 - burst * 0.9)) * (0.13 + burst * 0.14) * intensity;
+    float3 haloCol = lerp(float3(0.49, 0.83, 0.99), float3(1.00, 0.88, 0.52), 0.45 + 0.35 * sin(time * 1.4 + seed));
+    float3 rgb = haloCol * halo;
+    float alpha = halo * 0.85;
+
+    // 10 crisp animated 4-point twinkling holiday stars orbiting & floating gently around Santa
+    [unroll]
+    for (int k = 0; k < 10; k++) {
+        float fk = float(k);
+        float baseAng = fk * 0.6283185 + seed * 1.7;
+        float speed = 0.42 + 0.09 * fmod(fk, 4.0);
+        float ang = baseAng + time * speed * (k % 2 == 0 ? 1.0 : -0.75);
+        float rad = lerp(0.32, 0.78, frac(fk * 0.37 + 0.19)) + burst * 0.14 * sin(time * 5.0 + fk);
+        float driftY = 0.10 * sin(time * (1.2 + fk * 0.17) + fk * 2.1);
+        float2 center = float2(cos(ang) * rad, sin(ang) * rad * 0.82 + 0.08 + driftY);
+
+        float2 d = p - center;
+        // Alternate slight star rotation so stars look lively and hand-crafted
+        float rot = (k % 2 == 0) ? (time * 0.6 + fk) : (-time * 0.5 + 0.7854);
+        float cr = cos(rot);
+        float sr = sin(rot);
+        float2 q = float2(d.x * cr - d.y * sr, d.x * sr + d.y * cr);
+
+        float twinkle = pow(saturate(0.35 + 0.65 * sin(time * (3.2 + fk * 0.55) + fk * 4.3 + seed * 3.0)), 2.2);
+        float sz = lerp(0.11, 0.20, frac(fk * 0.61 + 0.13)) * (0.72 + 0.45 * twinkle + burst * 0.25);
+        float2 s = q / max(sz, 0.01);
+
+        // Razor-crisp 4-point diamond star + sparkling bright center core
+        float rayH = exp(-abs(s.x) * 2.2 - abs(s.y) * 14.0);
+        float rayV = exp(-abs(s.y) * 2.2 - abs(s.x) * 14.0);
+        float core = exp(-dot(s, s) * 18.0);
+        float star = saturate(rayH * 0.85 + rayV * 0.85 + core * 1.25) * twinkle * intensity;
+
+        // Festive palette: champagne gold, ice cyan, starlight white, whisper of aurora lilac
+        float3 scol = float3(1.00, 0.90, 0.55);
+        if (k % 4 == 1) scol = float3(0.55, 0.89, 1.00);
+        else if (k % 4 == 2) scol = float3(1.00, 0.99, 0.96);
+        else if (k % 4 == 3) scol = float3(0.86, 0.74, 1.00);
+
+        float3 litStar = lerp(scol, float3(1.0, 1.0, 1.0), core * 0.75);
+        rgb += litStar * star * 0.92;
+        alpha = max(alpha, saturate(star * 0.95));
+    }
+
+    rgb *= edgeFade;
+    alpha = saturate(alpha * edgeFade);
+    if (alpha <= 0.004) discard;
+    return float4(rgb, alpha);
+}
+
+// Giant packed rolling snowball containing Santa as he rolls across the dock gathering snow,
+// complete with spinning Santa hat pom-pom & boots poking out, 3D snow shading, and pre-pop frost cracks!
+// Placement fields: signSpan.x = rollAngle (radians), signSpan.y = crack/swell amount (0..1), signGround = growth (0..1).
+float4 snowballFragment(SignOut i) : SV_Target {
+    float roll = signSpan.x;
+    float crack = saturate(signSpan.y);
+    float growth = saturate(signGround);
+
+    // Local coordinates in [-1.35, 1.35] so poking hat/boots & bumpy snow silhouette never clip the quad
+    float2 p = float2((i.uv.x - 0.5) * 2.70, (0.5 - i.uv.y) * 2.70);
+    float ca = cos(roll);
+    float sa = sin(roll);
+    // q rotates with the rolling snowball; p stays in world orientation for grounded 3D lighting
+    float2 q = float2(p.x * ca - p.y * sa, p.x * sa + p.y * ca);
+
+    float3 outRgb = float3(0.0, 0.0, 0.0);
+    float outA = 0.0;
+
+    // 1. Soft grounding shadow right beneath the rolling ball on the dock
+    float2 shD = float2(p.x / 0.86, (p.y + 0.96) / 0.20);
+    float sh = exp(-dot(shD, shD) * 2.2) * 0.34;
+    outA = max(outA, sh);
+
+    // 2. Cute Santa hat tip + white pom-pom & tiny black boots sticking out of the rolling snowball!
+    // Hat cone poking out near q = (0.0, +0.96..1.24)
+    float2 hp = q - float2(0.0, 0.92);
+    float hatMask = 0.0;
+    float3 hatCol = float3(0.84, 0.14, 0.18);
+    if (hp.y > -0.10 && hp.y < 0.34) {
+        float halfW = lerp(0.22, 0.02, saturate((hp.y + 0.05) / 0.34));
+        float dx = abs(hp.x - sin(hp.y * 5.0) * 0.05);
+        hatMask = smoothstep(halfW + 0.03, halfW - 0.02, dx) * smoothstep(-0.10, 0.0, hp.y) * smoothstep(0.34, 0.26, hp.y);
+        hatCol = lerp(float3(0.68, 0.10, 0.14), float3(0.95, 0.22, 0.24), saturate(0.5 - p.x * 0.4 + p.y * 0.4));
+    }
+    // Fluffy white pom-pom at tip of hat
+    float pom = smoothstep(0.115, 0.075, length(q - float2(0.04, 1.18)));
+    if (hatMask > 0.01) {
+        outRgb = lerp(outRgb, hatCol, hatMask);
+        outA = max(outA, hatMask);
+    }
+    if (pom > 0.01) {
+        float3 pomCol = lerp(float3(0.84, 0.90, 0.97), float3(1.0, 1.0, 1.0), saturate(0.6 + p.y * 0.3));
+        outRgb = lerp(outRgb, pomCol, pom);
+        outA = max(outA, pom);
+    }
+
+    // Two little black Santa boots with white fur cuffs poking out on the opposite side (q.y ~ -0.96)
+    [unroll]
+    for (int b = 0; b < 2; b++) {
+        float bx = (b == 0) ? -0.17 : 0.17;
+        float2 bp = q - float2(bx, -0.98);
+        float boot = smoothstep(1.05, 0.80, length(bp / float2(0.11, 0.16)));
+        float toe = smoothstep(1.05, 0.80, length((bp - float2(bx * 0.35, -0.09)) / float2(0.12, 0.08)));
+        float bMask = max(boot, toe);
+        float cuff = smoothstep(1.05, 0.78, length((bp - float2(0.0, 0.09)) / float2(0.125, 0.065)));
+        if (bMask > 0.01) {
+            float3 bCol = lerp(float3(0.11, 0.12, 0.16), float3(0.26, 0.28, 0.35), saturate(0.5 - p.x * 0.3 + p.y * 0.3));
+            outRgb = lerp(outRgb, bCol, bMask);
+            outA = max(outA, bMask);
+        }
+        if (cuff > 0.01) {
+            outRgb = lerp(outRgb, float3(0.95, 0.97, 1.0), cuff);
+            outA = max(outA, cuff);
+        }
+    }
+
+    // 3. Organic lumpy rolling snow sphere silhouette
+    float angQ = atan2(q.y, q.x);
+    float lumps = 0.038 * sin(3.0 * angQ + 0.6)
+                + 0.024 * sin(5.0 * angQ + 1.9)
+                + 0.015 * sin(8.0 * angQ - 0.7);
+    float ballR = (0.94 + lumps * (0.65 + 0.55 * growth)) * (1.0 + crack * 0.06 * sin(time * 42.0));
+    float dist = length(p);
+    float ballA = smoothstep(ballR + 0.045, ballR - 0.035, dist);
+
+    if (ballA > 0.004) {
+        float2 np = p / max(ballR, 0.1);
+        float nz = sqrt(max(0.04, 1.0 - saturate(dot(np, np))));
+        float3 N = normalize(float3(np.x, np.y, nz));
+        float3 L = normalize(float3(-0.46, 0.68, 0.56));
+        float diff = saturate(dot(N, L));
+        float rimF = pow(1.0 - nz, 2.2);
+
+        // Rotating packed-snow texture swirls & snow ridges
+        float swirl = 0.5 + 0.5 * sin(q.x * 6.8 + sin(q.y * 5.2) * 1.15);
+        float dents = 0.5 + 0.5 * sin(q.y * 10.5 - cos(q.x * 8.0) * 0.9);
+        float tex = (swirl * 0.6 + dents * 0.4) * 0.16;
+
+        float3 hiSnow = float3(0.985, 0.992, 1.00);
+        float3 midSnow = float3(0.88, 0.93, 0.985);
+        float3 shSnow = lerp(float3(0.58, 0.70, 0.86), shadowTint.rgb, shadowTint.a * 0.5);
+        float3 col = lerp(shSnow, midSnow, smoothstep(0.05, 0.58, diff + tex * 0.5));
+        col = lerp(col, hiSnow, smoothstep(0.45, 0.96, diff) * 0.85 + rimF * 0.35);
+
+        // Tiny hint of Santa's red coat peeking softly through packed snow swirls
+        float coatPeek = smoothstep(0.68, 0.95, sin(q.x * 4.5 + 0.8) * cos(q.y * 4.2 - 0.5)) * (1.0 - growth * 0.65) * 0.20;
+        col = lerp(col, float3(0.92, 0.34, 0.38), coatPeek);
+
+        // Sparkling ice crystal glints across the rolling snow surface
+        float glintSeed = hash(floor(q * 18.0) + 17.3);
+        if (glintSeed > 0.94) {
+            float tw = pow(saturate(sin(time * 4.5 + glintSeed * 60.0)), 14.0);
+            col = lerp(col, float3(1.0, 1.0, 1.0), tw * 0.75);
+        }
+
+        // Pre-pop glowing icy fracture cracks spiderwebbing across the swollen ball right before BOOM!
+        if (crack > 0.01) {
+            float cAng = atan2(q.y, q.x);
+            float ray = abs(sin(cAng * 3.0 + sin(dist * 7.0) * 0.45));
+            float lineMask = smoothstep(0.09 + crack * 0.05, 0.015, ray) * smoothstep(0.95, 0.15, dist / max(ballR, 0.1));
+            float glowBoost = crack * (0.28 + 0.25 * sin(time * 36.0));
+            col = lerp(col, float3(0.68, 0.95, 1.0), lineMask * crack * 0.95);
+            col += float3(0.32, 0.62, 0.85) * glowBoost * 0.45;
+        }
+
+        col *= lerp(float3(1.0, 1.0, 1.0), light.rgb, 0.30);
+        outRgb = lerp(outRgb, col, ballA);
+        outA = max(outA, ballA);
+    }
+
+    if (outA <= 0.004) discard;
+    return float4(outRgb * outA, outA);
+}
