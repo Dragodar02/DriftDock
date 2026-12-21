@@ -87,6 +87,16 @@ Every built-in season has its own animated pixel-art mascot walking along the Do
 
 ### Quick Install (Windows 10 / 11 x64)
 
+Before extracting, download the matching `.zip.sha256` file from the same release. In PowerShell, from the download folder, run the following check and stop if it fails.
+
+```powershell
+$zip = 'DriftDock-v1.4.0-win64.zip'
+$expected = (Get-Content -LiteralPath "$zip.sha256" -Raw).Trim().Split(' ')[0]
+if ($expected -notmatch '^[a-f0-9]{64}$' -or (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne $expected) {
+    throw 'ZIP checksum mismatch'
+}
+```
+
 1. Extract **`DriftDock-v1.4.0-win64.zip`** to a new folder. Published versions are available under [Releases](https://github.com/Dragodar02/DriftDock/releases).
 2. Double-click **`Install.bat`** (no Administrator privileges required).
    - Installs into `%LOCALAPPDATA%\Programs\DriftDock`.
@@ -187,6 +197,8 @@ Because the combined distribution includes modules derived from Snowhush, **Drif
 У розділі «Система» можна вимкнути «Перевіряти оновлення». За замовчуванням Settings перевіряє публічні релізи GitHub щонайбільше раз за 24 години, навіть за повторного запуску. Із даних застосунку передається лише версія в User-Agent. Нову стабільну версію показуємо один раз. Кнопка «Завантажити» відкриває сторінку релізу. Автоматичного завантаження та встановлення немає.
 
 ### Встановлення за 1 клік
+
+Завантажте також файл `.zip.sha256`, який лежить поруч із ZIP. До розпакування звірте контрольну суму за прикладом PowerShell у розділі Quick Install. Якщо суми різняться, не запускайте інсталятор.
 
 1. Розпакуйте **`DriftDock-v1.4.0-win64.zip`** в окрему папку. Опубліковані версії є в розділі [Releases](https://github.com/Dragodar02/DriftDock/releases).
 2. Запустіть **`Install.bat`** (права адміністратора не потрібні).
