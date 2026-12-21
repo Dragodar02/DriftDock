@@ -1,6 +1,7 @@
 //! Interactive seasonal pixel-art mascots for Autumn (Ginger Fox), Spring (Sakura Cat),
 //! and Summer (Umbrella Frog) — rendered on the same GPU sprite pipeline as Santa.
 
+mod fox;
 pub mod demo;
 pub mod planner;
 pub mod props;
@@ -333,12 +334,19 @@ impl SeasonalMascot {
         if let Mood::Scene(i)=self.mood{
             scene.body.x=scene.x;scene.body.y=scene.y;
             match kind {
+                MascotKind::Fox=>fox::draw(&mut scene,i),
                 _=>{}
             }
             self.x=scene.body.x.clamp(min_x,max_x);
         }
         if self.tuning.speech_bubbles&&matches!(self.mood,Mood::Petted)&&self.mood_timer>0.5 {
-            scene.prop(if scene.uk{props::Prop::Vit}else{props::Prop::Hi},scene.body.x,scene.body.y+scene.body.height,47.,35.);
+            let caption=match (kind,scene.uk){
+                (MascotKind::Fox,true)=>props::Prop::FoxUa,
+                (MascotKind::Fox,false)=>props::Prop::Yip,
+                (_,true)=>props::Prop::Vit,
+                _=>props::Prop::Hi,
+            };
+            scene.prop(caption,scene.body.x,scene.body.y+scene.body.height,47.,35.);
         }
         let (body,layers)=scene.finish(kind);
         let draw=body.map_or(draw,|b|b.1);

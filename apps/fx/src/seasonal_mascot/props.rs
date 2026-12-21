@@ -9,7 +9,15 @@ pub enum Prop {
     Zzz,
     Hi,
     Vit,
+    Hole,
+    Dirt,
+    Leaf,
+    Cap,
+    Basket,
+    Tail,
+    Yip,
+    FoxUa,
 }
-pub const COUNT: u32 = 7;
+pub const COUNT: u32 = 15;
 pub const RGBA: &[u8] = include_bytes!("props.bin");
 const _: () = assert!(RGBA.len() == COUNT as usize * 40 * 44 * 4);

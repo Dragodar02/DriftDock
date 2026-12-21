@@ -28,5 +28,13 @@
     {"id":"flipJump","uk":"Сальто","en":"Flip Jump"},
     {"id":"wiggle","uk":"Погойдування","en":"Wiggle"},
     {"id":"wave","uk":"Вітання","en":"Wave"}
+  ],
+  "fox": [
+    {"id":"burrow","uk":"Нора і вихід згори","en":"Through the burrow","min":10,"max":10,"cooldown":300,"weight":2,"when":"any","edge":true},
+    {"id":"leaf","uk":"Полювання на листя","en":"Leaf hunt","min":3,"max":4,"cooldown":90,"weight":6,"when":"any","edge":false},
+    {"id":"basket","uk":"Гриби в кошику","en":"Mushroom basket","min":4,"max":5,"cooldown":120,"weight":5,"when":"any","edge":true},
+    {"id":"spin","uk":"Хвіст-пропелер","en":"Tail spin","min":4,"max":4,"cooldown":180,"weight":2,"when":"any","edge":false},
+    {"id":"stalk","uk":"Підкрадання до курсора","en":"Stalk the pointer","min":4,"max":6,"cooldown":180,"weight":2,"when":"near","edge":false},
+    {"id":"nap","uk":"Тиха осінь","en":"Quiet autumn","min":8,"max":12,"cooldown":360,"weight":1,"when":"night","edge":false}
   ]
 }

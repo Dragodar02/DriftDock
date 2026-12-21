@@ -67,6 +67,23 @@ function caption(name,t){
 }
 caption('Hi','HI!')
 caption('Vit','ВІТА!')
+frame('Hole')
+oval(20,23,19,17,wood);oval(20,21,17,14,'592e36');oval(20,22,15,12,'271c30')
+for(const x of [3,7,10,26,32])box(x,29+x%6,4,4,'de944f')
+frame('Dirt');oval(18,23,14,15,wood);box(8,12,11,9,'e69e61')
+frame('Leaf');leaf('ef8234')
+frame('Cap')
+box(13,17,14,24,ink);box(15,18,10,21,cream)
+oval(20,17,18,13,ink);oval(20,17,16,11,'e84e38')
+for(const x of [10,17,26])oval(x,12+x%7,3,3,cream)
+frame('Basket')
+ring(20,18,15,15,ink);ring(20,18,14,14,gold)
+box(2,18,36,23,ink);box(4,20,32,19,wood)
+for(let i=0;i<4;i++)for(let j=0;j<3;j++)box(5+i*7+j%2*3,21+j*6,5,4,'e49b4d')
+frame('Tail')
+oval(19,22,18,14,ink);oval(19,21,16,11,'eb712d');oval(8,20,7,9,cream)
+caption('Yip','YIP!')
+caption('FoxUa','РИК!')
 // Character props
 const sheet = Buffer.alloc(40*44*4*frames.size)
 let n=0
