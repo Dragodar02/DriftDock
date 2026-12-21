@@ -3,10 +3,15 @@
 use super::*;
 use windows::Win32::Graphics::Direct3D::D3D_DRIVER_TYPE_WARP;
 
-const SIDE: u32 = 96;
-
 #[test]
 fn effects_keep_their_shape_when_animation_parameters_change() -> Result<()> {
+    for side in [96, 120, 144] {
+        check_effects(side)?;
+    }
+    Ok(())
+}
+
+fn check_effects(side: u32) -> Result<()> {
     unsafe {
         let (mut device, mut context) = (None, None);
         D3D11CreateDevice(
@@ -23,8 +28,8 @@ fn effects_keep_their_shape_when_animation_parameters_change() -> Result<()> {
         let device = device.unwrap();
         let ctx = context.unwrap();
         let desc = D3D11_TEXTURE2D_DESC {
-            Width: SIDE,
-            Height: SIDE,
+            Width: side,
+            Height: side,
             MipLevels: 1,
             ArraySize: 1,
             Format: DXGI_FORMAT_R8G8B8A8_UNORM,
@@ -44,7 +49,7 @@ fn effects_keep_their_shape_when_animation_parameters_change() -> Result<()> {
         device.CreateRenderTargetView(&target, None, Some(&mut view))?;
         let view = view.unwrap();
         ctx.OMSetRenderTargets(Some(&[Some(view.clone())]), None);
-        ctx.RSSetViewports(Some(&[D3D11_VIEWPORT { Width: SIDE as f32, Height: SIDE as f32, MaxDepth: 1.0, ..Default::default() }]));
+        ctx.RSSetViewports(Some(&[D3D11_VIEWPORT { Width: side as f32, Height: side as f32, MaxDepth: 1.0, ..Default::default() }]));
         let mut raster = None;
         device.CreateRasterizerState(
             &D3D11_RASTERIZER_DESC { FillMode: D3D11_FILL_SOLID, CullMode: D3D11_CULL_NONE, DepthClipEnable: true.into(), ..Default::default() },
@@ -67,7 +72,8 @@ fn effects_keep_their_shape_when_animation_parameters_change() -> Result<()> {
         ctx.Map(&uniforms, 0, D3D11_MAP_WRITE_DISCARD, 0, Some(&mut mapped))?;
         // Uniforms is a repr(C) block of numbers and arrays only.
         let mut data: Uniforms = std::mem::zeroed();
-        data.view_size = [SIDE as f32; 2];
+        data.view_size = [96.0; 2];
+        data.scale = side as f32 / 96.0;
         data.light = [1.0; 4];
         mapped.pData.cast::<Uniforms>().write(data);
         ctx.Unmap(&uniforms, 0);
@@ -75,8 +81,8 @@ fn effects_keep_their_shape_when_animation_parameters_change() -> Result<()> {
         let mut render = |shader: &ID3D11PixelShader, span, ground| -> Result<Vec<u8>> {
             ctx.Map(&placement, 0, D3D11_MAP_WRITE_DISCARD, 0, Some(&mut mapped))?;
             mapped.pData.cast::<Placement>().write(Placement {
-                anchor: [SIDE as f32 * 0.5, 0.0],
-                size: [SIDE as f32; 2],
+                anchor: [48.0, 0.0],
+                size: [96.0; 2],
                 angle: 0.0,
                 ground,
                 padding: span,
@@ -87,24 +93,45 @@ fn effects_keep_their_shape_when_animation_parameters_change() -> Result<()> {
             ctx.Draw(4, 0);
             ctx.CopyResource(&readback, &target);
             ctx.Map(&readback, 0, D3D11_MAP_READ, 0, Some(&mut mapped))?;
-            let mut row = vec![0; SIDE as usize * 4];
-            let mid = mapped.pData.cast::<u8>().add((mapped.RowPitch * SIDE / 2) as usize);
-            std::ptr::copy_nonoverlapping(mid, row.as_mut_ptr(), row.len());
+            let stride = side as usize * 4;
+            let mut pixels = vec![0; stride * side as usize];
+            for (y, row) in pixels.chunks_exact_mut(stride).enumerate() {
+                let src = mapped.pData.cast::<u8>().add(mapped.RowPitch as usize * y);
+                std::ptr::copy_nonoverlapping(src, row.as_mut_ptr(), stride);
+            }
             ctx.Unmap(&readback, 0);
-            Ok(row)
+            Ok(pixels)
         };
+        let capture = |name: &str, frame: &[u8]| {
+            if let Some(dir) = std::env::var_os("DRIFTDOCK_CAPTURE_DIR") {
+                let file = std::path::PathBuf::from(dir).join(format!("{name}-{side}x{side}.rgba"));
+                std::fs::write(file, frame).expect("write premultiplied RGBA frame");
+            }
+        };
+        let width = side as usize;
+        let center = width * width / 2;
+        capture("aura", &render(&halo, [0.65, 0.5], 7.0)?);
+        capture("roll", &render(&ball, [7.0, 0.0], 0.5)?);
+        capture("hidden", &render(&ball, [-7.0, 0.0], 0.5)?);
+        capture("pop", &render(&ball, [-7.0, 1.0], 1.0)?);
         for angle in [0.0, -7.0, 12.5] {
-            let row = render(&ball, [angle, 0.0], 0.5)?;
+            let frame = render(&ball, [angle, 0.0], 0.5)?;
+            let row = &frame[center * 4..(center + width) * 4];
             let diameter = row.chunks_exact(4).filter(|pixel| pixel[3] > 128).count();
-            assert!((60..=83).contains(&diameter), "diameter {diameter} at {angle} radians");
+            assert!((width * 60 / 96..=width * 83 / 96).contains(&diameter), "diameter {diameter} at {angle} radians");
         }
         let frost = render(&halo, [0.8, 0.8], 107.0)?;
         let blossom = render(&halo, [0.8, 0.8], 407.0)?;
         assert_ne!(frost, blossom);
-        for row in [frost, blossom] {
-            assert_eq!(row[3], 0);
-            assert!(row[48 * 4 + 3] > 30);
-            assert_eq!(row[95 * 4 + 3], 0);
+        for frame in [frost, blossom] {
+            assert!(frame[(center + width / 2) * 4 + 3] > 30);
+            for (index, pixel) in frame.chunks_exact(4).enumerate() {
+                let x = index % width;
+                let y = index / width;
+                if x == 0 || y == 0 || x == width - 1 || y == width - 1 {
+                    assert_eq!(pixel, [0; 4], "visible aura edge at {x},{y}");
+                }
+            }
         }
         Ok(())
     }
