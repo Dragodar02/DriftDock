@@ -85,7 +85,7 @@ pub fn run() -> Result<()> {
         let mut pixels = vec![0u8; 800 * 480 * 4];
         for &kind in driftdock_ipc::CHARACTERS
             .iter()
-            .filter(|&&k| !matches!(k, MascotKind::Santa | MascotKind::Fox | MascotKind::Cat | MascotKind::Frog))
+            .filter(|&&k| k != MascotKind::Santa)
         {
             let dir = root.join(format!("{kind:?}"));
             std::fs::create_dir(&dir).map_err(|_| Error::empty())?;
