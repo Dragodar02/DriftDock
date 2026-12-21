@@ -30,6 +30,15 @@ use windows::Win32::System::Threading::CreateMutexW;
 use windows::Win32::UI::HiDpi::{DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext};
 use windows::core::w;
 
+/// Bounded local runs use the normal renderer and shut down through WM_CLOSE.
+fn smoke_seconds() -> Option<u32> {
+    static SECONDS: std::sync::OnceLock<Option<u32>> = std::sync::OnceLock::new();
+    *SECONDS.get_or_init(|| {
+        std::env::args().skip(1).find_map(|arg| arg.strip_prefix("--smoke-seconds=")?.parse::<u32>().ok())
+            .filter(|s| (3..=1800).contains(s))
+    })
+}
+
 fn main() {
     let arguments: Vec<String> = std::env::args().collect();
     if arguments.get(1).map(String::as_str) == Some(wallpaper::READ) {
@@ -42,7 +51,8 @@ fn main() {
     }
     let link = arguments.iter().skip(1).find(|argument| argument.starts_with("snowhush://")).cloned();
     unsafe {
-        let _instance = CreateMutexW(None, true, w!("Local\\DriftDockFx"));
+        let mutex = if smoke_seconds().is_some() { w!("Local\\DriftDockFxSmoke") } else { w!("Local\\DriftDockFx") };
+        let _instance = CreateMutexW(None, true, mutex);
         if GetLastError() == ERROR_ALREADY_EXISTS {
             if let Some(link) = link {
                 app::hand_over(&link);

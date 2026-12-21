@@ -81,7 +81,7 @@ impl Settings {
         let calm = !animations_enabled();
         // Before the slider, the intensity was one of Off, Light, Steady, Heavy and Variable.
         let stop = read(w!("snowfall")).map(|i| i.min(4) as usize);
-        let welcomed = read(w!("welcomed")).is_some_and(|v| v != 0);
+        let welcomed = crate::smoke_seconds().is_some() || read(w!("welcomed")).is_some_and(|v| v != 0);
         let installed_at = read(w!("installedAt")).unwrap_or_else(|| {
             let stamp = if welcomed { 0 } else { now() };
             write(w!("installedAt"), stamp);
@@ -208,6 +208,7 @@ fn command() -> Option<Vec<u16>> {
 }
 
 fn read(name: PCWSTR) -> Option<u32> {
+    if crate::smoke_seconds().is_some() { return None; }
     let mut value = 0u32;
     let mut size = 4u32;
     let status =
@@ -220,6 +221,7 @@ fn now() -> u32 {
 }
 
 fn write(name: PCWSTR, value: u32) {
+    if crate::smoke_seconds().is_some() { return; }
     unsafe {
         let _ = RegSetKeyValueW(HKEY_CURRENT_USER, KEY, name, REG_DWORD.0, Some((&raw const value).cast::<c_void>()), 4);
     }

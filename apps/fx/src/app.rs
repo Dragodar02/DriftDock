@@ -94,6 +94,7 @@ const OPACITY_STOPS: [u32; 5] = [100, 80, 60, 40, 20];
 
 const SPONSORS: &str = "https://github.com/sponsors/mbezruchko";
 const TIMER_WELCOME: usize = 1;
+const TIMER_SMOKE: usize = 2;
 const TIMER_HALLOWEEN: usize = 3;
 static TASKBAR_CREATED: AtomicU32 = AtomicU32::new(0);
 /// A glyph drawn like the Mac's menu bar ones, at the sizes the tray draws it at.
@@ -235,15 +236,16 @@ pub fn run(link: Option<String>) -> Result<()> {
     unsafe {
         CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok()?;
         let instance = GetModuleHandleW(None)?;
+        let controller = if crate::smoke_seconds().is_some() { w!("DriftDockFxSmokeController") } else { CLASS };
         let class = WNDCLASSEXW {
             cbSize: size_of::<WNDCLASSEXW>() as u32,
             lpfnWndProc: Some(procedure),
             hInstance: instance.into(),
-            lpszClassName: CLASS,
+            lpszClassName: controller,
             ..Default::default()
         };
         RegisterClassExW(&class);
-        let window = CreateWindowExW(WINDOW_EX_STYLE(0), CLASS, w!("Snowhush"), WS_OVERLAPPED, 0, 0, 0, 0, None, None, Some(instance.into()), None)?;
+        let window = CreateWindowExW(WINDOW_EX_STYLE(0), controller, w!("Snowhush"), WS_OVERLAPPED, 0, 0, 0, 0, None, None, Some(instance.into()), None)?;
         TASKBAR_CREATED.store(RegisterWindowMessageW(w!("TaskbarCreated")), Ordering::Relaxed);
 
         let settings = Settings::load();
@@ -254,10 +256,14 @@ pub fn run(link: Option<String>) -> Result<()> {
         let emblem = Emblem::of(&settings);
         let light = light_taskbar();
         let icon = tray_icon(emblem, light);
-        add_tray_icon(window, icon);
+        if crate::smoke_seconds().is_none() { add_tray_icon(window, icon); }
         let _ = WTSRegisterSessionNotification(window, NOTIFY_FOR_THIS_SESSION);
         let _ = RegisterPowerSettingNotification(HANDLE(window.0), &GUID_CONSOLE_DISPLAY_STATE, DEVICE_NOTIFY_WINDOW_HANDLE);
-        if driftdock_ipc::load_settings().pause_hotkey_enabled {
+        if let Some(seconds) = crate::smoke_seconds() {
+            if SetTimer(Some(window), TIMER_SMOKE, seconds * 1000, None) == 0 {
+                return Err(windows::core::Error::from_thread());
+            }
+        } else if driftdock_ipc::load_settings().pause_hotkey_enabled {
             let _ = RegisterHotKey(Some(window), HOTKEY_PAUSE_ID, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, b'P' as u32);
         }
         if !settings.welcomed {
@@ -322,6 +328,11 @@ unsafe extern "system" fn procedure(window: HWND, message: u32, wparam: WPARAM, 
                     let _ = RegisterHotKey(Some(window), HOTKEY_PAUSE_ID, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, b'P' as u32);
                 }
             }
+            LRESULT(0)
+        }
+        WM_TIMER if wparam.0 == TIMER_SMOKE => {
+            log!("smoke timer complete");
+            unsafe { let _ = PostMessageW(Some(window), WM_CLOSE, WPARAM(0), LPARAM(0)); }
             LRESULT(0)
         }
         WM_CLOSE => {
