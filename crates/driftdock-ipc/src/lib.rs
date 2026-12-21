@@ -318,6 +318,8 @@ pub enum CharacterMode {
     BySeason,
     Fixed,
     Rotate,
+    Daily,
+    SeasonalMix,
     Off,
 }
 
@@ -327,6 +329,29 @@ impl MascotConfig {
     pub fn resolve(&self, seasonal: MascotKind, unix_seconds: u64) -> MascotKind {
         match self.character_mode {
             CharacterMode::BySeason => seasonal,
+            CharacterMode::Daily => {
+                let day = (unix_seconds / 86400) as u32;
+                let seed = day.wrapping_mul(2654435761);
+                CHARACTERS[((seed ^ (seed >> 16)) as usize) % CHARACTERS.len()]
+            }
+            CharacterMode::SeasonalMix => {
+                use MascotKind::*;
+                let day=unix_seconds/86400;
+                let october = {
+                    #[cfg(windows)]
+                    { unsafe { windows::Win32::System::SystemInformation::GetLocalTime().wMonth == 10 } }
+                    #[cfg(not(windows))]
+                    { false }
+                };
+                match seasonal {
+                    Fox if october => Ghost,
+                    Santa if day%2==1 => Penguin,
+                    Fox if day%2==1 => Hedgehog,
+                    Cat if day%2==1 => Bee,
+                    Frog if day%2==1 => Chameleon,
+                    _=>seasonal
+                }
+            }
             CharacterMode::Fixed => self.fixed_character,
             CharacterMode::Off => MascotKind::None,
             CharacterMode::Rotate => {

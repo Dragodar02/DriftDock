@@ -9,6 +9,15 @@ const seasons = { santa: "winter", fox: "autumn", cat: "spring", penguin: "winte
 const actors = Object.keys(seasons) as Actor[];
 export function currentActor(config: MascotConfig, seasonal: MascotKind, now: number): MascotKind {
   switch (config.characterMode) {
+    case "daily": {
+      const seed = Math.imul(Math.floor(now / 86400000), 2654435761);
+      return actors[((seed ^ (seed >>> 16)) >>> 0) % actors.length];
+    }
+    case "seasonalMix": {
+      if (seasonal === "fox" && new Date(now).getMonth() === 9) return "ghost";
+      const others: Partial<Record<MascotKind, MascotKind>> = {santa:"penguin",fox:"hedgehog",cat:"bee",frog:"chameleon"};
+      return Math.floor(now / 86400000) % 2 ? others[seasonal] ?? seasonal : seasonal;
+    }
     case "off": return "none";
     case "fixed": return config.fixedCharacter;
     case "rotate": return actors[Math.floor(now / (60000 * Math.max(1, Math.min(config.rotateMinutes, 1440)))) % actors.length];
@@ -41,6 +50,16 @@ type Props = {
 export function CharacterPicker({ language, config, active, enabled, onChange }: Props) {
   const t = characterText[language];
   const [picked, setPicked] = useState("");
+  const [query, search] = useState("");
+  const [filter, setFilter] = useState("all");
+  const [candidate, choose] = useState<Actor | null>(null);
+  const [preview, show] = useState(0);
+  const visible = actors.filter(actor =>
+    (filter === "all" || seasons[actor] === filter) &&
+    [actor, characterText.uk.names[actor], characterText.en.names[actor]]
+      .some(value => value.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())));
+  const draft = (candidate && visible.includes(candidate) ? candidate :
+    active !== "none" && visible.includes(active) ? active : visible[0]);
   const list = active === "none" ? [] : skills(active);
   const disabled = config.disabledCharacters.includes(active);
   const allowed = list.filter(skill => !config.disabledSkills.includes(active + "." + skill.id));
@@ -48,10 +67,20 @@ export function CharacterPicker({ language, config, active, enabled, onChange }:
   return <section className="cast" aria-label={t.title}>
     <div className="cast-top">
       <strong>{t.title}</strong>
-      <div className="cast-modes" role="group" aria-label={t.title}>
-        {(["bySeason", "rotate", "off"] as const).map(mode =>
-          <button type="button" key={mode} aria-pressed={config.characterMode === mode}
-            onClick={() => onChange({ characterMode: mode })}>{t[mode]}</button>)}
+      <span className="cast-current" aria-live="polite">{active === "none" ? t.off : t.active + " · " + t.names[active]}</span>
+      <select aria-label={t.mode} value={config.characterMode} onChange={event => {
+        choose(null); show(0);
+        onChange({characterMode:event.target.value as MascotConfig["characterMode"]});
+      }}>
+        {(["bySeason","seasonalMix","daily","rotate","fixed","off"] as const).map(mode =>
+          <option value={mode} key={mode}>{t[mode]}</option>)}
+      </select>
+    </div>
+    <div className="cast-search">
+      <input type="search" aria-label={t.search} placeholder={t.search} value={query} onChange={e=>{search(e.target.value);show(0);choose(null);}}/>
+      <div className="cast-modes" role="group" aria-label={t.bySeason} data-filter="season">
+        {(["all","winter","autumn","spring","summer"] as const).map(s =>
+          <button type="button" key={s} aria-pressed={filter === s} onClick={()=>{setFilter(s);show(0);choose(null);}}>{s==="all"?t.all:t.seasons[s]}</button>)}
       </div>
     </div>
     {config.characterMode === "rotate" && <label className="cast-period">{t.period}
@@ -59,12 +88,13 @@ export function CharacterPicker({ language, config, active, enabled, onChange }:
         onChange={event => onChange({ rotateMinutes: Math.min(1440, Math.max(1, +event.target.value)) })}/>
     </label>}
     <div className="cast-grid" role="group" aria-label={t.fixed}>
-      {actors.map(actor => {
+      {!visible.length && <span role="status">{t.empty}</span>}
+      {visible.map(actor => {
         const current = actor === active;
         return <button type="button" key={actor} data-season={seasons[actor]}
           className={"season-card cast-tile" + (current ? " season-card-active" : "")}
-          aria-pressed={current}
-          onClick={() => onChange({ characterMode: "fixed", fixedCharacter: actor })}>
+          aria-pressed={draft === actor} aria-current={current} data-picked={candidate === actor}
+          onClick={() => {choose(actor);show(0);}}>
           <div className="cast-picture">
             <span>{t.seasons[seasons[actor]]}</span>
             <SeasonSprite kind={actor} tempo={config.speed}/>
@@ -72,12 +102,23 @@ export function CharacterPicker({ language, config, active, enabled, onChange }:
           </div>
           <div className="cast-copy">
             <strong>{t.names[actor]}</strong>
-            <small>{actor === "santa" ? t.santaCount : skills(actor).length + " " + t.count}</small>
+            <small>{actor === "santa" ? t.santaCount : skills(actor).length + " " + t.skillsCount}</small>
             <span>{t.descriptions[actor]}</span>
           </div>
         </button>;
       })}
     </div>
+    {draft && <div className="cast-actions">
+      <strong>{t.names[draft]}</strong>
+      <button type="button" onClick={()=>show(n=>n+1)}>{t.preview}</button>
+      <button type="button" className="cast-apply" onClick={()=>{
+        onChange({characterMode:"fixed", fixedCharacter:draft});choose(null);show(0);
+      }}>{t.apply}</button>
+    </div>}
+    {preview > 0 && draft && <div key={preview} className="cast-stage" data-actor={draft}>
+      <span className="cast-performer"><SeasonSprite kind={draft} /></span>
+      <span>{skills(draft)[draft === "santa" ? 18 : draft==="penguin" ? 5 : draft==="bee"?1:draft==="ghost"?2:draft==="hedgehog"?1:draft==="chameleon"?2:2][language]}</span>
+    </div>}
     {active !== "none" && <>
       <label className="cast-enable">
         <input type="checkbox" checked={!disabled}

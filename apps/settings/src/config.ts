@@ -470,7 +470,7 @@ export interface AutopilotConfig {
 
 export type AuraStyle = "holiday" | "frost" | "gold" | "aurora" | "sakura";
 
-export type CharacterMode = "bySeason" | "fixed" | "rotate" | "off";
+export type CharacterMode = "bySeason" | "fixed" | "rotate" | "daily" | "seasonalMix" | "off";
 export interface MascotConfig {
   characterMode: CharacterMode;
   fixedCharacter: MascotKind;

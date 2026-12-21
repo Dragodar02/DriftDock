@@ -22,7 +22,7 @@ import {
 } from "./config";
 import { Card, Row, Select, Slider, SubRow, Toggle } from "./controls";
 import { SeasonSprite } from "./SeasonSprite";
-import { textsFor, type Texts } from "./i18n";
+import { characterText, textsFor, type Texts } from "./i18n";
 import { CharacterPicker, currentActor, useMinute } from "./CharacterPicker";
 
 interface SeasonsSectionProps {
@@ -374,7 +374,8 @@ export function SeasonsSection({ t, onDockConfigSynced, onSeasonVisualChange, fl
   ];
 
   const activeVisual = SEASON_VISUALS[seasonThemeFor(settings)];
-  const activeMascotLabel = mascotOptions.find((m) => m.value === actor)?.label ?? t.seasonsMascotNone;
+  const activeMascotLabel = mascotOptions.find((m) => m.value === actor)?.label ??
+    (actor === "none" ? t.seasonsMascotNone : characterText[t === textsFor("uk") ? "uk" : "en"].names[actor]);
 
   return (
     <>

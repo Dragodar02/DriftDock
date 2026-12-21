@@ -72,9 +72,11 @@ export function textsFor(language: ResolvedLanguage): Texts {
 
 export const characterText = {
   uk: {
+    search: "Знайти персонажа", all: "Усі", daily: "Випадковий щодня", seasonalMix: "Зміна в межах сезону",
+    apply: "Застосувати", preview: "Попередній перегляд", empty: "Збігів немає", mode: "Режим вибору", skillsCount:"скілів",
     title: "Персонаж", active: "Активний", count: "анімацій", santaCount: "21 анімація", skills: "Скіли цього персонажа",
     run: "Показати скіл зараз", period: "Інтервал, хв", bySeason: "За сезоном",
-    rotate: "Усі по черзі", off: "Вимкнено", fixed: "Обрати", paused: "Ефекти призупинено",
+    rotate: "Усі по черзі", off: "Вимкнено", fixed: "Один персонаж", paused: "Ефекти призупинено",
     seasons: { winter: "Зима", autumn: "Осінь", summer: "Літо", spring: "Весна" },
     names: { santa: "Дід Мороз", fox: "Лисиця", cat: "Кіт", penguin: "Пінґо", hedgehog: "Колючка", bee: "Бзик", chameleon: "Хамі", ghost: "Буу", frog: "Жаба" },
     descriptions: {
@@ -90,9 +92,11 @@ export const characterText = {
     },
   },
   en: {
+    search: "Search characters", all: "All", daily: "Random daily", seasonalMix: "Seasonal rotation",
+    apply: "Apply", preview: "Preview", empty: "No matches", mode: "Selection mode", skillsCount:"skills",
     title: "Character", active: "Active", count: "animations", santaCount: "21 animations", skills: "Skills for this character",
     run: "Play skill now", period: "Interval, min", bySeason: "By season",
-    rotate: "Take turns", off: "Off", fixed: "Choose", paused: "Effects are paused",
+    rotate: "Take turns", off: "Off", fixed: "Fixed character", paused: "Effects are paused",
     seasons: { winter: "Winter", autumn: "Autumn", summer: "Summer", spring: "Spring" },
     names: { santa: "Santa", fox: "Ginger Fox", cat: "Sakura Cat", penguin: "Pingo", hedgehog: "Bristle", bee: "Buzz", chameleon: "Chami", ghost: "Boo", frog: "Umbrella Frog" },
     descriptions: {

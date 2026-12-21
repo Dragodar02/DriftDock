@@ -30,13 +30,16 @@ function walkSheet(kind: keyof typeof atlases) {
 
 export function SeasonSprite({ kind, tempo = 100 }: { kind: MascotKind; tempo?: number }) {
   const ref = useRef<HTMLCanvasElement>(null);
-  const frames = kind === "santa" ? 2 : 4;
+  const frames = 8;
   useEffect(() => {
     const canvas = ref.current;
     if (!canvas || kind === "none") return;
     let alive = true;
     walkSheet(kind).then((sheet) => {
-      if (alive) canvas.getContext("2d")?.putImageData(sheet, kind === "santa" ? -80 : 0, 0);
+      if (!alive) return;
+      const ctx = canvas.getContext("2d");
+      const sequence = kind === "santa" ? [2,3,2,3,2,3,2,3] : [0,1,2,3,4,5,6,7];
+      sequence.forEach((frame, i) => ctx?.putImageData(sheet, 40*(i-frame), 0, frame*40, 0, 40, 44));
     }).catch(() => sheets.delete(kind));
     return () => { alive = false; };
   }, [kind]);
@@ -45,7 +48,7 @@ export function SeasonSprite({ kind, tempo = 100 }: { kind: MascotKind; tempo?: 
     <span className="season-sprite" aria-hidden="true">
       <canvas ref={ref} width={40 * frames} height={44}
         style={{ width: `${frames * 100}%`, animationTimingFunction: `steps(${frames})`,
-          animationDuration: `${frames * 100 / (6.5 * tempo)}s` }} />
+          animationDuration: `${frames * 100 / (4 * tempo)}s` }} />
     </span>
   );
 }
