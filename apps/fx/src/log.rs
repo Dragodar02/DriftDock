@@ -17,7 +17,7 @@ struct Log {
 static LOG: Mutex<Option<Log>> = Mutex::new(None);
 
 pub fn path() -> Option<PathBuf> {
-    std::env::var_os("LOCALAPPDATA").map(|base| PathBuf::from(base).join("DriftDock").join("fx.log"))
+    std::env::var_os("LOCALAPPDATA").map(|base| PathBuf::from(base).join("DriftDock").join("logs").join("fx.log"))
 }
 
 /// Starts the log afresh, keeping the last one as `fx.old.log`.
@@ -44,13 +44,13 @@ pub fn line(arguments: std::fmt::Arguments) {
     if let Ok(mut log) = LOG.lock()
         && let Some(log) = log.as_mut()
     {
-        if log.written > LIMIT
-            && let Some(file) = open(&log.path)
-        {
+        let end = text.floor_char_boundary(text.len().min(4096));
+        let line = format!("{:>9.2}  {}\n", log.started.elapsed().as_secs_f64(), &text[..end]);
+        if log.written + line.len() as u64 > LIMIT {
+            let Some(file) = open(&log.path) else { return };
             log.file = file;
             log.written = 0;
         }
-        let line = format!("{:>9.2}  {text}\n", log.started.elapsed().as_secs_f64());
         if log.file.write_all(line.as_bytes()).is_ok() {
             log.written += line.len() as u64;
         }

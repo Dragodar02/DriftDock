@@ -37,7 +37,7 @@ pub fn line(text: &str) {
             .name("muelle-log".into())
             .spawn(move || {
                 let path = env::var_os("LOCALAPPDATA")
-                    .map(|folder| Path::new(&folder).join("Muelle").join("muelle.log"));
+                    .map(|folder| Path::new(&folder).join("DriftDock").join("logs").join("muelle.log"));
                 for message in receiver {
                     match message {
                         Message::Line(now, text) => {
@@ -83,10 +83,6 @@ fn write_record(path: &Path, now: SYSTEMTIME, text: &str) -> std::io::Result<()>
     }
     if fs::metadata(path).is_ok_and(|meta| meta.len() + record.len() as u64 + 1 > LIMIT) {
         let old = path.with_extension("old.log");
-        match fs::remove_file(&old) {
-            Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(error),
-            _ => {}
-        }
         fs::rename(path, old)?;
     }
     let mut file = OpenOptions::new().create(true).append(true).open(path)?;
