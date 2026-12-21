@@ -63,7 +63,7 @@ pub fn draw(s: &mut Scene, i: usize) {
             s.prop(Nut, mix(x + dir * 22. * k, s.target.0.clamp(s.left, s.right), v), y + arc(v) * 28. * k, 23., 22.);
         }
         8 => {
-            s.run(mix(x, s.edge(), q));
+            s.run(mix(x, s.left, q));
             s.prop(Apple, s.body.x, y + 35. * k * (1. - q), 21., 21.);
         }
         9 => {
