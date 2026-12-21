@@ -600,7 +600,7 @@ impl App {
     pub(super) fn schedule_update(&self) {
         // SAFETY: Timers on our own window; setting one again replaces it.
         unsafe {
-            if !self.config.check_updates || !self.config.auto_update {
+            if !self.config.check_updates {
                 let _ = KillTimer(Some(self.input), UPDATE_TIMER);
                 return;
             }
@@ -619,18 +619,18 @@ impl App {
         }
     }
 
-    /// Starts the background update: Settings without a window, which does
-    /// the network part and exits when there is nothing to install. The
+    /// Starts the background update: Settings without a window, which refreshes
+    /// the release cache without downloading or installing anything. The
     /// dock itself never touches the network.
     pub(super) fn update_now(&mut self) {
         // SAFETY: Our own timer.
         unsafe {
             let _ = KillTimer(Some(self.input), UPDATE_TIMER);
         }
-        if !self.config.check_updates || !self.config.auto_update {
+        if !self.config.check_updates {
             return;
         }
-        // Installing restarts the dock: not in the middle of a game.
+        // Defer even a background check during a game.
         if self.fullscreen {
             // SAFETY: Our own timer.
             unsafe { SetTimer(Some(self.input), UPDATE_TIMER, millis(UPDATE_RETRY), None) };
@@ -642,7 +642,10 @@ impl App {
         self.schedule_update();
         let settings = env::current_exe()
             .ok()
-            .map(|exe| exe.with_file_name("muelle-settings.exe"))
+            .map(|exe| {
+                let installed = exe.with_file_name("driftdock-settings.exe");
+                if installed.is_file() { installed } else { exe.with_file_name("muelle-settings.exe") }
+            })
             .filter(|path| path.exists());
         if let Some(settings) = settings
             && let Err(error) = std::process::Command::new(settings).arg("--update").spawn()

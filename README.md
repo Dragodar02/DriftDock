@@ -95,6 +95,12 @@ Every built-in season has its own animated pixel-art mascot walking along the Do
 3. Right-click the Dock → **DriftDock Season** to switch seasons in 1 click, or open **DriftDock Settings → Seasons & FX** to customize everything.
 4. To uninstall cleanly (restoring backed-up cursors and removing autostart), run **`Uninstall.bat`**.
 
+### Release notifications
+
+Settings → System → Check for updates is on by default. When you open Settings or the Dock schedules a background check, Settings requests public metadata from `https://api.github.com/repos/Dragodar02/DriftDock/releases/latest`. Both paths share a single attempt per 24 hours, including failed attempts. The only application-specific header is `User-Agent: DriftDock/<version>`. No tokens, personal information or settings are sent. Turn this off in Settings to stop requests.
+
+Drafts and prereleases are ignored. Settings announces a newer stable version once. Its **Download** button remains available under System and opens the GitHub release page in your browser. Nothing is downloaded or installed automatically. Connection failures are silent.
+
 ### Architecture
 
 ```text
@@ -175,6 +181,10 @@ Because the combined distribution includes modules derived from Snowhush, **Drif
 - **Вбудована автопауза для ігор і 3D-рендеру (`Autopilot`):** автоматично призупиняє ефекти в іграх (`CS2`, `Valorant`, `Apex`) і 3D-софті (`Blender`, `Maya`, `Unreal Engine`, `ZBrush`, `Substance Painter`, `Marmoset Toolbag`), віддаючи 100% GPU/VRAM.
 - **Ультралегкий і швидкий:** `driftdock-fx.exe` усього **3.6 MB**, дисковий кеш шейдерів DXBC (`~0.20 с`), розумний адаптивний **30↔120 FPS**.
 - **5 повноцінних мов:** Українська, Польська, Англійська, Російська, Німецька (+ автовизначення Windows) у всіх компонентах та в GUI налаштувань.
+
+### Оновлення
+
+У розділі «Система» можна вимкнути «Перевіряти оновлення». За замовчуванням Settings перевіряє публічні релізи GitHub щонайбільше раз за 24 години, навіть за повторного запуску. Із даних застосунку передається лише версія в User-Agent. Нову стабільну версію показуємо один раз. Кнопка «Завантажити» відкриває сторінку релізу. Автоматичного завантаження та встановлення немає.
 
 ### Встановлення за 1 клік
 

@@ -289,11 +289,9 @@ pub struct Config {
     /// The mascot also suggests a break after 90 minutes of work without a
     /// pause. Off by default: a reminder is only welcome when asked for.
     pub mascot_break_reminder: bool,
-    /// Settings asks GitHub Releases for a newer version when it opens. The
-    /// only network access in Muelle, so it can be turned off.
+    /// Allow a background GitHub Releases metadata request at most once per day.
     pub check_updates: bool,
-    /// With `check_updates`: once a day, while the user is away from the
-    /// computer, new versions are downloaded and installed without asking.
+    /// Legacy setting retained for config compatibility. Never used to install releases.
     pub auto_update: bool,
     pub language: Language,
     /// The look of the dock, the menu bar and their menus and panels.

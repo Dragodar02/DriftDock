@@ -350,14 +350,15 @@ export const pickMenuIcon = (current: string | null, images: string) =>
 export const menuIconPreview = (path: string) => invoke<string | null>("menu_icon_preview", { path });
 export interface UpdateInfo {
   version: string;
-  /** Release page with the notes, if the manifest has one. */
-  notes: string | null;
+  tag: string;
+  announce: boolean;
 }
 
 /** Resolves to the newer version available, or null when up to date. */
 export const checkUpdate = () => invoke<UpdateInfo | null>("check_update");
-export const openReleaseNotes = (url: string) =>
-  invoke<void>("open_release_notes", { url });
+export const openReleaseNotes = (tag: string) =>
+  invoke<void>("open_release_notes", { tag });
+export const updateShown = (version: string) => invoke<void>("update_shown", { version });
 /** Fixed project URL, opened only when the user asks. */
 export const openRepository = () => invoke<void>("open_repository");
 /** Version, Windows build, displays and settings without location or user name. */
@@ -415,7 +416,6 @@ export const setWallpaperSlideshow = async (enabled: boolean, intervalMinutes: n
   wallpaperSelectionRequest = undefined;
   return state;
 };
-export const installUpdate = () => invoke<void>("install_update");
 
 export interface SearchStatus {
   running: boolean;

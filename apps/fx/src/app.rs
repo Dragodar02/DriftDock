@@ -1,7 +1,6 @@
 use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
 use std::mem::size_of;
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::{self, Sender};
 use std::thread::{self, JoinHandle};
@@ -20,7 +19,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, RegisterHotKey, UnregisterHotKey,
 };
 use windows::Win32::UI::Shell::{
-    NIF_ICON, NIF_INFO, NIF_MESSAGE, NIF_SHOWTIP, NIF_TIP, NIIF_INFO, NIM_ADD, NIM_DELETE, NIM_MODIFY, NIM_SETVERSION, NIN_SELECT,
+    NIF_ICON, NIF_MESSAGE, NIF_SHOWTIP, NIF_TIP, NIM_ADD, NIM_DELETE, NIM_MODIFY, NIM_SETVERSION, NIN_SELECT,
     NOTIFYICON_VERSION_4, NOTIFYICONDATAW, Shell_NotifyIconW,
 };
 use windows::Win32::UI::WindowsAndMessaging::*;
@@ -33,7 +32,7 @@ use crate::new_year;
 use crate::prefs::{self, Settings};
 use crate::snow::{self, Command, Links};
 use crate::store;
-use crate::update::{self, Release};
+use crate::update;
 use crate::welcome::{self, Handlers};
 use snowhush_core::simulation::Mode;
 use snowhush_core::text::{self, tr};
@@ -95,18 +94,8 @@ const OPACITY_STOPS: [u32; 5] = [100, 80, 60, 40, 20];
 
 const SPONSORS: &str = "https://github.com/sponsors/mbezruchko";
 const TIMER_WELCOME: usize = 1;
-const TIMER_UPDATES: usize = 2;
 const TIMER_HALLOWEEN: usize = 3;
-const WM_UPDATE: u32 = WM_APP + 2;
-/// The shell's message for a click on the tray notification.
-const NIN_BALLOONUSERCLICK: u32 = WM_USER + 5;
-const DAY: u32 = 24 * 60 * 60 * 1000;
-
 static TASKBAR_CREATED: AtomicU32 = AtomicU32::new(0);
-type Checked = std::result::Result<Option<Release>, String>;
-/// Finished update checks and whether someone asked for them, waiting for `WM_UPDATE` to pick them up.
-static UPDATES: Mutex<Vec<(Checked, bool)>> = Mutex::new(Vec::new());
-
 /// A glyph drawn like the Mac's menu bar ones, at the sizes the tray draws it at.
 macro_rules! glyph {
     ($name:literal) => {
@@ -212,8 +201,6 @@ struct App {
     locked: bool,
     display_off: bool,
     away: bool,
-    /// The version the tray last announced.
-    update: Option<String>,
 }
 
 thread_local! {
@@ -276,12 +263,8 @@ pub fn run(link: Option<String>) -> Result<()> {
         if !settings.welcomed {
             SetTimer(Some(window), TIMER_WELCOME, 1200, None);
         }
-        // The Store keeps its own copy up to date.
-        if !store::packaged() {
-            SetTimer(Some(window), TIMER_UPDATES, 30_000, None);
-        }
         SetTimer(Some(window), TIMER_HALLOWEEN, 60_000, None);
-        APP.set(Some(App { settings, commands, wake, snow, icon, emblem, light, locked: false, display_off: false, away: false, update: None }));
+        APP.set(Some(App { settings, commands, wake, snow, icon, emblem, light, locked: false, display_off: false, away: false }));
         if let Some(link) = link {
             APP.with_borrow(|app| app.as_ref().map(|app| send(app, Command::FightLink(link))));
         }
@@ -303,8 +286,6 @@ unsafe extern "system" fn procedure(window: HWND, message: u32, wparam: WPARAM, 
                 let x = (wparam.0 & 0xffff) as i16 as i32;
                 let y = ((wparam.0 >> 16) & 0xffff) as i16 as i32;
                 show_menu(window, x, y);
-            } else if event == NIN_BALLOONUSERCLICK && APP.with_borrow(|app| app.as_ref().is_some_and(|app| app.update.is_some())) {
-                update::open(update::STORE);
             }
             LRESULT(0)
         }
@@ -360,11 +341,6 @@ unsafe extern "system" fn procedure(window: HWND, message: u32, wparam: WPARAM, 
             APP.with_borrow(|app| app.as_ref().map(|app| send(app, Command::FightLink(link))));
             LRESULT(1)
         }
-        WM_TIMER if wparam.0 == TIMER_UPDATES => {
-            unsafe { SetTimer(Some(window), TIMER_UPDATES, DAY, None) };
-            check_for_updates(window, false);
-            LRESULT(0)
-        }
         WM_TIMER if wparam.0 == TIMER_HALLOWEEN => {
             refresh_icon(window);
             LRESULT(0)
@@ -372,13 +348,6 @@ unsafe extern "system" fn procedure(window: HWND, message: u32, wparam: WPARAM, 
         WM_SETTINGCHANGE => {
             refresh_icon(window);
             unsafe { DefWindowProcW(window, message, wparam, lparam) }
-        }
-        WM_UPDATE => {
-            let finished = UPDATES.lock().map(|mut updates| std::mem::take(&mut *updates)).unwrap_or_default();
-            for (result, asked) in finished {
-                updated(window, result, asked);
-            }
-            LRESULT(0)
         }
         WM_TIMER if wparam.0 == TIMER_WELCOME => {
             unsafe {
@@ -696,7 +665,7 @@ fn choose(window: HWND, chosen: u32, login: bool) {
     match chosen {
         0 => {}
         ID_QUIT => quit(window),
-        ID_UPDATES => check_for_updates(window, true),
+        ID_UPDATES => update::open(update::RELEASES),
         ID_SPONSOR => update::open(SPONSORS),
         ID_CLEAR => APP.with_borrow(|app| {
             if let Some(app) = app {
@@ -855,78 +824,6 @@ fn choose(window: HWND, chosen: u32, login: bool) {
 fn switch_modes(app: &App) {
     app.settings.save();
     send(app, Command::SwitchMode { picked: app.settings.picked, calm: !prefs::animations_enabled() });
-}
-
-/// Checks on another thread and reports back to the window with `WM_UPDATE`.
-fn check_for_updates(window: HWND, asked: bool) {
-    let target = window.0 as isize;
-    thread::spawn(move || {
-        let result = update::check();
-        if let Ok(mut updates) = UPDATES.lock() {
-            updates.push((result, asked));
-        }
-        unsafe {
-            let _ = PostMessageW(Some(HWND(target as _)), WM_UPDATE, WPARAM(0), LPARAM(0));
-        }
-    });
-}
-
-/// A check someone asked for always answers; the daily one only speaks up, once, about a new version.
-fn updated(window: HWND, result: std::result::Result<Option<Release>, String>, asked: bool) {
-    let current = env!("CARGO_PKG_VERSION");
-    match result {
-        Ok(Some(release)) if asked => {
-            let text = text::fill("update.ask", &[("version", &release.version), ("current", current)]);
-            if message(window, &text, MB_YESNO | MB_ICONINFORMATION) == IDYES {
-                update::open(update::STORE);
-            }
-        }
-        Ok(Some(release)) => {
-            let fresh = APP.with_borrow_mut(|app| {
-                let app = app.as_mut()?;
-                (app.update.as_deref() != Some(&release.version)).then(|| app.update = Some(release.version.clone()))
-            });
-            if fresh.is_some() {
-                notify(window, &text::fill("update.available", &[("version", &release.version)]), tr("update.click"));
-            }
-        }
-        Ok(None) if asked => {
-            message(window, &text::fill("update.latest", &[("current", current)]), MB_OK | MB_ICONINFORMATION);
-        }
-        Ok(None) => {}
-        Err(error) => {
-            log!("update check failed: {error}");
-            if asked {
-                message(window, &format!("{}\n\n{error}", tr("update.failed")), MB_OK | MB_ICONWARNING);
-            }
-        }
-    }
-}
-
-fn message(window: HWND, text: &str, style: MESSAGEBOX_STYLE) -> MESSAGEBOX_RESULT {
-    let text: Vec<u16> = text.encode_utf16().chain([0]).collect();
-    unsafe { MessageBoxW(Some(window), PCWSTR(text.as_ptr()), w!("Snowhush"), style | MB_SETFOREGROUND | MB_TOPMOST) }
-}
-
-/// A notification from the tray icon.
-fn notify(window: HWND, title: &str, text: &str) {
-    let mut data = NOTIFYICONDATAW {
-        cbSize: size_of::<NOTIFYICONDATAW>() as u32,
-        hWnd: window,
-        uID: 1,
-        uFlags: NIF_INFO,
-        dwInfoFlags: NIIF_INFO,
-        ..Default::default()
-    };
-    for (slot, unit) in data.szInfoTitle.iter_mut().zip(title.encode_utf16().take(63)) {
-        *slot = unit;
-    }
-    for (slot, unit) in data.szInfo.iter_mut().zip(text.encode_utf16().take(255)) {
-        *slot = unit;
-    }
-    unsafe {
-        let _ = Shell_NotifyIconW(NIM_MODIFY, &data);
-    }
 }
 
 fn quit(window: HWND) {

@@ -16,7 +16,7 @@ muelle-config.workspace = true
 muelle-shell.workspace = true
 serde.workspace = true
 tauri = { version = "2", features = [] }
-tauri-plugin-updater = "2"
+semver = "1"
 # A second launch (dock menu, Start menu) focuses the open window instead of
 # opening another one that would save the same settings file.
 tauri-plugin-single-instance = "2"
