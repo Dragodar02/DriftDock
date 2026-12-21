@@ -752,6 +752,7 @@ impl Gpu {
 
 /// One display's drawing surface: a swap chain shown through DirectComposition, so it composes with per-pixel alpha.
 pub struct Surface {
+    pub capture:Option<(usize,u8)>,
     swap_chain: IDXGISwapChain1,
     target_view: ID3D11RenderTargetView,
     _target: IDCompositionTarget,
@@ -771,6 +772,32 @@ pub struct Surface {
 }
 
 impl Surface {
+    /// Smoke only. Read the transparent FX swap chain, never other applications.
+    fn capture_frame(&self,gpu:&Gpu,index:usize,shot:u8)->Result<()> {
+        unsafe{
+            let back:ID3D11Texture2D=self.swap_chain.GetBuffer(0)?;
+            let mut desc=D3D11_TEXTURE2D_DESC::default();
+            back.GetDesc(&mut desc);
+            let mut staging=None;
+            gpu.device.CreateTexture2D(&D3D11_TEXTURE2D_DESC{Usage:D3D11_USAGE_STAGING,BindFlags:0,MiscFlags:0,CPUAccessFlags:D3D11_CPU_ACCESS_READ.0 as u32,..desc},None,Some(&mut staging))?;
+            let texture=staging.ok_or_else(Error::empty)?;
+            gpu.context.CopyResource(&texture,&back);
+            let stride=desc.Width as usize*4;
+            let mut pixels=vec![0u8;stride*desc.Height as usize];
+            let mut map=D3D11_MAPPED_SUBRESOURCE::default();
+            gpu.context.Map(&texture,0,D3D11_MAP_READ,0,Some(&mut map))?;
+            for (row,line) in pixels.chunks_exact_mut(stride).enumerate(){
+                std::ptr::copy_nonoverlapping(map.pData.cast::<u8>().add(row*map.RowPitch as usize),line.as_mut_ptr(),stride);
+            }
+            gpu.context.Unmap(&texture,0);
+            if let Some(root)=std::env::var_os("LOCALAPPDATA"){
+                let name=format!("skill-{index:02}-{shot}-{}x{}.bgra",desc.Width,desc.Height);
+                if let Err(e)=std::fs::write(std::path::PathBuf::from(root).join(name),pixels){crate::log!("capture failed {e}");}
+            }
+        }
+        Ok(())
+    }
+
     /// Snow is soft enough that one pixel per DIP is indistinguishable from the panel's full resolution,
     /// so the swap chain is DIP-sized and composition scales it up.
     pub fn new(gpu: &Gpu, window: HWND, width: u32, height: u32, scale: (f32, f32)) -> Result<Surface> {
@@ -804,6 +831,7 @@ impl Surface {
 
             Ok(Surface {
                 swap_chain,
+                capture:None,
                 target_view: target_view.ok_or_else(Error::empty)?,
                 _target: target,
                 _visual: visual,
@@ -1252,6 +1280,9 @@ impl Surface {
                     // Unbound, it can be drawn into again next frame.
                     context.PSSetShaderResources(4, Some(&[None]));
                 }
+            }
+            if let Some((index,shot))=self.capture.take(){
+                self.capture_frame(gpu,index,shot)?;
             }
             self.swap_chain.Present(1, DXGI_PRESENT(0)).ok()
         }

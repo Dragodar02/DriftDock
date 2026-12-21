@@ -4,6 +4,7 @@ param(
     [string] $Exe = (Join-Path $PSScriptRoot '..\apps\fx\target\release\driftdock-fx.exe'),
     [ValidateRange(3, 1700)][int] $Seconds = 3,
     [switch] $Measure,
+    [ValidatePattern('^(all|[0-9]{1,2})$')][string] $ShowSkills,
     [ValidateRange(0, 60)][int] $Warmup = 8,
     [string] $Settings = '{}'
 )
@@ -18,7 +19,9 @@ try {
     $env:APPDATA = $root
     $env:LOCALAPPDATA = $root
     $duration = $Seconds + $Warmup + 2
-    $fx = Start-Process -FilePath (Resolve-Path -LiteralPath $Exe).Path -WindowStyle Hidden -ArgumentList "--smoke-seconds=$duration" -PassThru
+    $flags = @("--smoke-seconds=$duration")
+    if ($ShowSkills) { $flags += "--show-skills=$ShowSkills" }
+    $fx = Start-Process -FilePath (Resolve-Path -LiteralPath $Exe).Path -WindowStyle Hidden -ArgumentList $flags -PassThru
 } finally {
     $env:APPDATA, $env:LOCALAPPDATA = $original
 }

@@ -347,6 +347,7 @@ pub struct Screen {
     santa: Option<Santa>,
     seasonal_mascot: SeasonalMascot,
     preview_seen:u64,
+    demo:crate::seasonal_mascot::demo::Demo,
     santa_footprints: Vec<[f32; 4]>,
     prev_left_down: bool,
     pub fx_features: FxFeatures,
@@ -418,6 +419,7 @@ impl Screen {
             santa_footprints: Vec::new(),
             prev_left_down: false,
             fx_features: FxFeatures::default(),
+            demo:crate::seasonal_mascot::demo::Demo::new(),
             preview_seen:SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() as u64,
             redraw_fx: true,
             bridge: is_primary.then(BridgeReader::open).flatten(),
@@ -565,6 +567,9 @@ impl Screen {
                 self.preview_seen=stamp;Some(i)
             }else{None}
         });
+        let (demo,capture)=if self.is_primary && !self.covered{self.demo.tick(self.fx_features.mascot)}else{(None,None)};
+        self.surface.capture=capture;
+        let preview=demo.or(preview);
         if matches!(self.fx_features.mascot,MascotKind::Santa|MascotKind::None){self.seasonal_mascot.cancel();}
         if self.fx_features.mascot == MascotKind::Santa
             && let Some(santa) = &mut self.santa

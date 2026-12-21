@@ -1,6 +1,7 @@
 //! Interactive seasonal pixel-art mascots for Autumn (Ginger Fox), Spring (Sakura Cat),
 //! and Summer (Umbrella Frog) — rendered on the same GPU sprite pipeline as Santa.
 
+pub mod demo;
 pub mod planner;
 pub mod props;
 mod scene;
