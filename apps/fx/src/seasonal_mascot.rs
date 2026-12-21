@@ -1,17 +1,17 @@
 //! Interactive seasonal pixel-art mascots for Autumn (Ginger Fox), Spring (Sakura Cat),
 //! and Summer (Umbrella Frog) — rendered on the same GPU sprite pipeline as Santa.
 
-mod fox;
-mod frog;
 mod cat;
 pub mod demo;
+mod fox;
+mod frog;
 pub mod planner;
 pub mod props;
 mod scene;
-pub use scene::{Layers,View};
-use scene::*;
-use planner::{Bag,Options,Context,skills};
 use driftdock_ipc::MascotKind;
+use planner::{Bag, Context, Options, skills};
+use scene::*;
+pub use scene::{Layers, View};
 
 use crate::santa::{AuraDraw, DockZone, MascotTuning, SantaInput, SpriteDraw, dock_wave, inset_span};
 
@@ -50,11 +50,19 @@ pub struct SeasonalMascotOut {
 }
 
 pub struct SeasonalMascot {
-    pub view:View,
-    pub options:Options,
-    pub force:Option<usize>,
-    kind:MascotKind, bag:Bag, duration:f32, start:f32, target:(f32,f32),
-    particle:Option<(f32,f32)>,pointer:Option<(f32,f32)>, idle:f32, was_raining:bool, forced:bool,
+    pub view: View,
+    pub options: Options,
+    pub force: Option<usize>,
+    kind: MascotKind,
+    bag: Bag,
+    duration: f32,
+    start: f32,
+    target: (f32, f32),
+    particle: Option<(f32, f32)>,
+    pointer: Option<(f32, f32)>,
+    idle: f32,
+    was_raining: bool,
+    forced: bool,
     x: f32,
     y_off: f32,
     vy: f32,
@@ -81,8 +89,19 @@ impl SeasonalMascot {
     #[must_use]
     pub fn new(seed: u64) -> Self {
         Self {
-            view:View::default(),options:Options::default(),force:None,kind:MascotKind::None,
-            bag:Bag::default(),duration:4.5,start:0.,target:(0.,0.),particle:None,pointer:None,idle:0.,was_raining:false,forced:false,
+            view: View::default(),
+            options: Options::default(),
+            force: None,
+            kind: MascotKind::None,
+            bag: Bag::default(),
+            duration: 4.5,
+            start: 0.,
+            target: (0., 0.),
+            particle: None,
+            pointer: None,
+            idle: 0.,
+            was_raining: false,
+            forced: false,
             x: 0.0,
             y_off: 0.0,
             vy: 0.0,
@@ -106,13 +125,21 @@ impl SeasonalMascot {
         }
     }
 
-    pub fn cancel(&mut self){
-        self.initialized=false; self.mood=Mood::Rest; self.mood_timer=0.; self.y_off=0.; self.vy=0.;
-        self.force=None; self.pointer=None;self.scratch_energy=0.; self.last_cursor_x=None;self.forced=false;
+    pub fn cancel(&mut self) {
+        self.initialized = false;
+        self.mood = Mood::Rest;
+        self.mood_timer = 0.;
+        self.y_off = 0.;
+        self.vy = 0.;
+        self.force = None;
+        self.pointer = None;
+        self.scratch_energy = 0.;
+        self.last_cursor_x = None;
+        self.forced = false;
     }
 
-    pub fn target_origin(&self)->(f32,bool){
-        (self.x,self.mood_timer<=0.12||self.force.is_some())
+    pub fn target_origin(&self) -> (f32, bool) {
+        (self.x, self.mood_timer <= 0.12 || self.force.is_some())
     }
 
     pub fn set_tuning(&mut self, tuning: MascotTuning) {
@@ -140,29 +167,43 @@ impl SeasonalMascot {
         if !matches!(kind, MascotKind::Fox | MascotKind::Cat | MascotKind::Frog) {
             return SeasonalMascotOut::default();
         }
-        if self.kind!=kind{
-            if self.kind!=MascotKind::None{let force=self.force;self.cancel();self.force=force;}
-            self.kind=kind;self.bag=Bag::default();
+        if self.kind != kind {
+            if self.kind != MascotKind::None {
+                let force = self.force;
+                self.cancel();
+                self.force = force;
+            }
+            self.kind = kind;
+            self.bag = Bag::default();
         }
         let Some(zone) = dock else {
-            let dirty=self.initialized;
+            let dirty = self.initialized;
             self.cancel();
-            return SeasonalMascotOut {dirty,..Default::default()};
+            return SeasonalMascotOut { dirty, ..Default::default() };
         };
-        let list=skills(kind);
-        let cursor=cursor.map(|c|self.view.local(c));
-        let delta=cursor.zip(self.pointer).map_or(0.,|((x,y),(a,b))|(x-a).hypot(y-b));
-        self.idle=if delta>0.5||input.left_clicked{0.}else{self.idle+dt};
-        self.pointer=cursor;
-        let ctx=Context{hour:self.view.hour,rain:self.view.rain,music:music_playing,dock:self.view.dock,
-          near:cursor.is_some_and(|(x,y)|x>=zone.left&&x<=zone.right&&(y-zone.top).abs()<95.&&delta>0.&&delta<8.),
-          idle:self.idle,fast:delta>20.,..Default::default()};
+        let list = skills(kind);
+        let cursor = cursor.map(|c| self.view.local(c));
+        let delta = cursor.zip(self.pointer).map_or(0., |((x, y), (a, b))| (x - a).hypot(y - b));
+        self.idle = if delta > 0.5 || input.left_clicked { 0. } else { self.idle + dt };
+        self.pointer = cursor;
+        let ctx = Context {
+            hour: self.view.hour,
+            rain: self.view.rain,
+            music: music_playing,
+            dock: self.view.dock,
+            near: cursor.is_some_and(|(x, y)| x >= zone.left && x <= zone.right && (y - zone.top).abs() < 95. && delta > 0. && delta < 8.),
+            idle: self.idle,
+            fast: delta > 20.,
+            ..Default::default()
+        };
         let scale = self.tuning.scale.clamp(0.65, 1.50);
         let (min_x, max_x) = inset_span(zone.left, zone.right, 26.0 * scale + 10.0);
         if !self.initialized {
             self.x = (min_x + max_x) * 0.5;
             self.initialized = true;
-            if !self.options.allows(0){self.mood_timer=0.;}
+            if !self.options.allows(0) {
+                self.mood_timer = 0.;
+            }
         }
         self.x = self.x.clamp(min_x, max_x);
 
@@ -172,7 +213,7 @@ impl SeasonalMascot {
         self.anim += dt;
         self.mood_timer -= dt;
         self.bag.tick(real_dt);
-        let was=self.mood;
+        let was = self.mood;
         self.last_click_ago = (self.last_click_ago + real_dt).min(9.0);
         self.scratch_energy = (self.scratch_energy - real_dt * 1.4).max(0.0);
         self.aura_burst = (self.aura_burst - dt * 0.85).max(0.0);
@@ -235,32 +276,63 @@ impl SeasonalMascot {
             }
         }
 
-        if self.mood!=was{
-            let i=match self.mood { Mood::Jump=>2,Mood::Petted=>3,_=>4 };
-            self.bag.record(i,&list[i]);self.forced=false;
+        if self.mood != was {
+            let i = match self.mood {
+                Mood::Jump => 2,
+                Mood::Petted => 3,
+                _ => 4,
+            };
+            self.bag.record(i, &list[i]);
+            self.forced = false;
         }
-        let active=match self.mood { Mood::Walk=>0,Mood::Rest=>1,Mood::Jump=>2,Mood::Petted=>3,Mood::Dance=>4,Mood::Scene(i)=>i };
-        let abort=!self.forced && (!self.options.allows(active) || (kind==MascotKind::Frog&&matches!(active,5|10)&&self.was_raining&&!ctx.rain));
-        self.was_raining=ctx.rain;
-        if self.force.is_some()||self.mood_timer<=0.||abort {
-            let force=self.force.take().filter(|&i|i<list.len()&&self.options.allows(i));
-            self.forced=force.is_some();
-            let roll=self.next_f32();
-            let selected=force.or_else(||self.bag.next(list,ctx,self.options,roll));
-            self.y_off=0.;self.vy=0.;
-            if let Some(i)=selected{
-                let s=&list[i];
-                self.duration=mix(s.min,s.max,self.next_f32());
-                self.mood_timer=self.duration;
-                self.start=self.x;
-                self.particle=self.view.particle.map(|p|self.view.local(p));
-                self.target=cursor.unwrap_or((self.x+80.,zone.top));
-                self.mood=match i{
-                    0=>{if self.next_f32()<0.35{self.facing=-self.facing;}Mood::Walk},
-                    1=>Mood::Rest,2=>{self.vy=165.;Mood::Jump},3=>Mood::Petted,4=>{self.vy=145.;Mood::Dance},
-                    _=>Mood::Scene(i)
+        let active = match self.mood {
+            Mood::Walk => 0,
+            Mood::Rest => 1,
+            Mood::Jump => 2,
+            Mood::Petted => 3,
+            Mood::Dance => 4,
+            Mood::Scene(i) => i,
+        };
+        let abort = !self.forced
+            && (!self.options.allows(active) || (kind == MascotKind::Frog && matches!(active, 5 | 10) && self.was_raining && !ctx.rain));
+        self.was_raining = ctx.rain;
+        if self.force.is_some() || self.mood_timer <= 0. || abort {
+            let force = self.force.take().filter(|&i| i < list.len() && self.options.allows(i));
+            self.forced = force.is_some();
+            let roll = self.next_f32();
+            let selected = force.or_else(|| self.bag.next(list, ctx, self.options, roll));
+            self.y_off = 0.;
+            self.vy = 0.;
+            if let Some(i) = selected {
+                let s = &list[i];
+                self.duration = mix(s.min, s.max, self.next_f32());
+                self.mood_timer = self.duration;
+                self.start = self.x;
+                self.particle = self.view.particle.map(|p| self.view.local(p));
+                self.target = cursor.unwrap_or((self.x + 80., zone.top));
+                self.mood = match i {
+                    0 => {
+                        if self.next_f32() < 0.35 {
+                            self.facing = -self.facing;
+                        }
+                        Mood::Walk
+                    }
+                    1 => Mood::Rest,
+                    2 => {
+                        self.vy = 165.;
+                        Mood::Jump
+                    }
+                    3 => Mood::Petted,
+                    4 => {
+                        self.vy = 145.;
+                        Mood::Dance
+                    }
+                    _ => Mood::Scene(i),
                 };
-            }else{self.mood=Mood::Rest;self.mood_timer=1.;}
+            } else {
+                self.mood = Mood::Rest;
+                self.mood_timer = 1.;
+            }
         }
 
         // Physics for joyful hops
@@ -305,9 +377,21 @@ impl SeasonalMascot {
         let frame = match self.mood {
             Mood::Walk => ((self.anim * 6.5) as u32) % 4,
             Mood::Rest | Mood::Scene(_) => 1,
-            Mood::Jump => if self.vy > 0.0 { 4 } else { 5 },
+            Mood::Jump => {
+                if self.vy > 0.0 {
+                    4
+                } else {
+                    5
+                }
+            }
             Mood::Petted => 6,
-            Mood::Dance => if ((self.anim * 5.0) as u32) % 2 == 0 { 7 } else { 4 },
+            Mood::Dance => {
+                if ((self.anim * 5.0) as u32).is_multiple_of(2) {
+                    7
+                } else {
+                    4
+                }
+            }
         };
 
         let (lift, slope) = dock_wave(self.x, dock_hover);
@@ -329,40 +413,52 @@ impl SeasonalMascot {
             angle: sway + slope.atan() * 0.45 * grounded,
         };
 
-        let mut scene=Scene{
-            view:self.view,t:(1.-self.mood_timer/self.duration).clamp(0.,1.),
-            x:self.start.clamp(min_x,max_x),y:zone.top-3.*scale,left:min_x,right:max_x,scale,
-            target:self.target,particle:self.particle,body:draw,alpha:1.,back:Layers::default(),front:Layers::default(),uk:self.options.ukrainian,
+        let mut scene = Scene {
+            view: self.view,
+            t: (1. - self.mood_timer / self.duration).clamp(0., 1.),
+            x: self.start.clamp(min_x, max_x),
+            y: zone.top - 3. * scale,
+            left: min_x,
+            right: max_x,
+            scale,
+            target: self.target,
+            particle: self.particle,
+            body: draw,
+            alpha: 1.,
+            back: Layers::default(),
+            front: Layers::default(),
+            uk: self.options.ukrainian,
         };
-        if let Mood::Scene(i)=self.mood{
-            scene.body.x=scene.x;scene.body.y=scene.y;
+        if let Mood::Scene(i) = self.mood {
+            scene.body.x = scene.x;
+            scene.body.y = scene.y;
             match kind {
-                MascotKind::Fox=>fox::draw(&mut scene,i),
-                MascotKind::Frog=>frog::draw(&mut scene,i),
-                MascotKind::Cat=>cat::draw(&mut scene,i),
-                _=>{}
+                MascotKind::Fox => fox::draw(&mut scene, i),
+                MascotKind::Frog => frog::draw(&mut scene, i),
+                MascotKind::Cat => cat::draw(&mut scene, i),
+                _ => {}
             }
-            self.x=scene.body.x.clamp(min_x,max_x);
+            self.x = scene.body.x.clamp(min_x, max_x);
         }
-        if self.tuning.speech_bubbles&&matches!(self.mood,Mood::Scene(10))&&kind==MascotKind::Fox&&scene.t>0.4&&scene.t<0.7{
-            scene.prop(props::Prop::Zzz,scene.body.x+13.*scale,scene.body.y+44.*scale,23.,22.);
+        if self.tuning.speech_bubbles && matches!(self.mood, Mood::Scene(10)) && kind == MascotKind::Fox && scene.t > 0.4 && scene.t < 0.7 {
+            scene.prop(props::Prop::Zzz, scene.body.x + 13. * scale, scene.body.y + 44. * scale, 23., 22.);
         }
-        if self.tuning.speech_bubbles&&matches!(self.mood,Mood::Petted)&&self.mood_timer>0.5 {
-            let caption=match (kind,scene.uk){
-                (MascotKind::Frog,true)=>props::Prop::Kva,
-                (MascotKind::Frog,false)=>props::Prop::Ribbit,
-                (MascotKind::Cat,true)=>props::Prop::Miau,
-                (MascotKind::Cat,false)=>props::Prop::Meow,
-                (MascotKind::Fox,true)=>props::Prop::FoxUa,
-                (MascotKind::Fox,false)=>props::Prop::Yip,
-                (_,true)=>props::Prop::Vit,
-                _=>props::Prop::Hi,
+        if self.tuning.speech_bubbles && matches!(self.mood, Mood::Petted) && self.mood_timer > 0.5 {
+            let caption = match (kind, scene.uk) {
+                (MascotKind::Frog, true) => props::Prop::Kva,
+                (MascotKind::Frog, false) => props::Prop::Ribbit,
+                (MascotKind::Cat, true) => props::Prop::Miau,
+                (MascotKind::Cat, false) => props::Prop::Meow,
+                (MascotKind::Fox, true) => props::Prop::FoxUa,
+                (MascotKind::Fox, false) => props::Prop::Yip,
+                (_, true) => props::Prop::Vit,
+                _ => props::Prop::Hi,
             };
-            scene.prop(caption,scene.body.x,scene.body.y+scene.body.height,47.,35.);
+            scene.prop(caption, scene.body.x, scene.body.y + scene.body.height, 47., 35.);
         }
-        let (body,layers)=scene.finish(kind);
-        let draw=body.map_or(draw,|b|b.1);
-        let firework=firework.map(|p|self.view.position(p));
+        let (body, layers) = scene.finish(kind);
+        let draw = body.map_or(draw, |b| b.1);
+        let firework = firework.map(|p| self.view.position(p));
         let aura = if self.tuning.magic_aura && body.is_some() {
             if self.aura_active > 0.0 {
                 self.aura_active = (self.aura_active - dt).max(0.0);
@@ -415,6 +511,9 @@ impl SeasonalMascot {
         }
     }
 }
+
+#[cfg(test)]
+mod checks;
 
 #[cfg(test)]
 mod tests {

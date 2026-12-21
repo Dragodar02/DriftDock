@@ -843,6 +843,28 @@ mod tests {
     }
 
     #[test]
+    fn character_modes_survive_seasons_and_json_roundtrip() {
+        let mut settings: DriftDockSettings = serde_json::from_str(r#"{"mascotConfig":{"speed":120}}"#).unwrap();
+        assert_eq!(settings.mascot_config.resolve(MascotKind::Cat, 0), MascotKind::Cat);
+        settings.mascot_config.character_mode = CharacterMode::Fixed;
+        settings.mascot_config.fixed_character = MascotKind::Fox;
+        settings.mascot_config.disabled_skills.push("fox.stalk".into());
+        settings.apply_preset(SeasonPreset::winter());
+        let serialized = serde_json::to_string(&settings).unwrap();
+        let mut decoded: DriftDockSettings = serde_json::from_str(&serialized).unwrap();
+        assert_eq!(decoded.mascot_config, settings.mascot_config);
+        let config = &mut decoded.mascot_config;
+        assert_eq!(config.resolve(decoded.active.mascot, 0), MascotKind::Fox);
+        config.character_mode = CharacterMode::Rotate;
+        config.rotate_minutes = 0;
+        for (i, &kind) in CHARACTERS.iter().enumerate() {
+            assert_eq!(config.resolve(MascotKind::None, i as u64 * 60), kind);
+        }
+        config.character_mode = CharacterMode::Off;
+        assert_eq!(config.resolve(MascotKind::Cat, 0), MascotKind::None);
+    }
+
+    #[test]
     fn old_settings_and_season_changes_keep_mascot_preferences() {
         let mut cfg: DriftDockSettings = serde_json::from_str(r#"{"revision":7}"#).unwrap();
         assert_eq!(cfg.mascot_config, MascotConfig::default());
