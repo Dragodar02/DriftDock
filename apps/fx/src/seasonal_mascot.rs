@@ -5,6 +5,7 @@ mod cat;
 pub mod penguin;
 pub mod hedgehog;
 pub mod bee;
+pub mod chameleon;
 pub mod demo;
 mod fox;
 mod frog;
@@ -58,6 +59,7 @@ pub struct SeasonalMascot {
     pub force: Option<usize>,
     kind: MascotKind,
     bag: Bag,
+    tint:u32,
     apples:u8, deposited:bool,
     duration: f32,
     start: f32,
@@ -98,6 +100,7 @@ impl SeasonalMascot {
             force: None,
             kind: MascotKind::None,
             bag: Bag::default(),
+            tint:0,
             apples:0, deposited:false,
             duration: 4.5,
             start: 0.,
@@ -314,6 +317,7 @@ impl SeasonalMascot {
                 self.duration = mix(s.min, s.max, self.next_f32());
                 self.mood_timer = self.duration;
                 self.start = self.x;
+                if kind==MascotKind::Chameleon && i==0{self.tint=chameleon::sample(self.view,self.x,zone.top);}
                 self.particle = self.view.particle.map(|p| self.view.local(p));
                 self.target = cursor.unwrap_or((self.x + 80., zone.top));
                 self.mood = match i {
@@ -434,7 +438,7 @@ impl SeasonalMascot {
             alpha: 1.,
             back: Layers::default(),
             front: Layers::default(),
-            uk: self.options.ukrainian,
+            uk: self.options.ukrainian, tint:self.tint,
         };
         if kind==MascotKind::Hedgehog {
             if matches!(self.mood,Mood::Scene(8)) && scene.t>=0.95 && !self.deposited{
@@ -456,6 +460,7 @@ impl SeasonalMascot {
                 MascotKind::Penguin=>penguin::draw(&mut scene,i),
                 MascotKind::Hedgehog=>hedgehog::draw(&mut scene,i),
                 MascotKind::Bee=>bee::draw(&mut scene,i),
+                MascotKind::Chameleon=>chameleon::draw(&mut scene,i),
                 _ => {}
             }
             self.x = scene.body.x.clamp(min_x, max_x);

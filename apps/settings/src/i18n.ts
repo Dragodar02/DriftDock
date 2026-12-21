@@ -76,7 +76,7 @@ export const characterText = {
     run: "Показати скіл зараз", period: "Інтервал, хв", bySeason: "За сезоном",
     rotate: "Усі по черзі", off: "Вимкнено", fixed: "Обрати", paused: "Ефекти призупинено",
     seasons: { winter: "Зима", autumn: "Осінь", summer: "Літо", spring: "Весна" },
-    names: { santa: "Дід Мороз", fox: "Лисиця", cat: "Кіт", penguin: "Пінґо", hedgehog: "Колючка", bee: "Бзик", frog: "Жаба" },
+    names: { santa: "Дід Мороз", fox: "Лисиця", cat: "Кіт", penguin: "Пінґо", hedgehog: "Колючка", bee: "Бзик", chameleon: "Хамі", frog: "Жаба" },
     descriptions: {
       santa: "Будує сніговиків і літає на санях.",
       fox: "Риє нору й полює на листя.",
@@ -84,6 +84,7 @@ export const characterText = {
       penguin: "Ковзає на пузі та ловить рибу.",
       hedgehog: "Ховає яблука і грає каштаном.",
       bee: "Шукає квіти й кружляє біля курсора.",
+      chameleon: "Маскується й катається на хвилях.",
       frog: "Стрибає по калюжах і співає під музику.",
     },
   },
@@ -92,7 +93,7 @@ export const characterText = {
     run: "Play skill now", period: "Interval, min", bySeason: "By season",
     rotate: "Take turns", off: "Off", fixed: "Choose", paused: "Effects are paused",
     seasons: { winter: "Winter", autumn: "Autumn", summer: "Summer", spring: "Spring" },
-    names: { santa: "Santa", fox: "Ginger Fox", cat: "Sakura Cat", penguin: "Pingo", hedgehog: "Bristle", bee: "Buzz", frog: "Umbrella Frog" },
+    names: { santa: "Santa", fox: "Ginger Fox", cat: "Sakura Cat", penguin: "Pingo", hedgehog: "Bristle", bee: "Buzz", chameleon: "Chami", frog: "Umbrella Frog" },
     descriptions: {
       santa: "Builds snowmen and rides a sleigh.",
       fox: "Digs a burrow and hunts for leaves.",
@@ -100,6 +101,7 @@ export const characterText = {
       penguin: "Slides on his belly and catches fish.",
       hedgehog: "Stores apples and plays chestnut football.",
       bee: "Finds flowers and follows the pointer.",
+      chameleon: "Blends into the scenery and surfs.",
       frog: "Splashes in puddles and sings along.",
     },
   },

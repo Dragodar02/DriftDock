@@ -73,6 +73,7 @@ pub enum MascotKind {
     Fox,
     Cat,
     Frog,
+    Chameleon,
     Bee,
     Hedgehog,
     Penguin,
@@ -319,7 +320,7 @@ pub enum CharacterMode {
     Off,
 }
 
-pub const CHARACTERS: &[MascotKind] = &[MascotKind::Santa, MascotKind::Fox, MascotKind::Cat, MascotKind::Penguin, MascotKind::Hedgehog, MascotKind::Bee, MascotKind::Frog];
+pub const CHARACTERS: &[MascotKind] = &[MascotKind::Santa, MascotKind::Fox, MascotKind::Cat, MascotKind::Penguin, MascotKind::Hedgehog, MascotKind::Bee, MascotKind::Chameleon, MascotKind::Frog];
 
 impl MascotConfig {
     pub fn resolve(&self, seasonal: MascotKind, unix_seconds: u64) -> MascotKind {

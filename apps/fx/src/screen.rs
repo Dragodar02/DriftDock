@@ -668,7 +668,14 @@ impl Screen {
             });
             self.seasonal_mascot.options=opt;
             self.seasonal_mascot.force=preview;
-            self.seasonal_mascot.view=View{size,side,hour:local_hour,rain:self.simulation.raining(),dock:frame.is_some(),particle,ceiling:menubar_zone.map_or(size[1],|b|b.bottom_y)};
+            let m=self.monitor.rect;
+            let mut active=RECT::default();
+            let edge=if self.fx_features.mascot==MascotKind::Chameleon && unsafe{GetWindowRect(GetForegroundWindow(),&mut active)}.is_ok(){
+                let a=(active.left-m.left)as f32*size[0]/(m.right-m.left)as f32;
+                let b=(active.right-m.left)as f32*size[0]/(m.right-m.left)as f32;
+                if (a-x).abs()<(b-x).abs(){a}else{b}
+            }else{0.};
+            self.seasonal_mascot.view=View{monitor:[m.left,m.top,m.right,m.bottom],window_edge:edge,size,side,hour:local_hour,rain:self.simulation.raining(),dock:frame.is_some(),particle,ceiling:menubar_zone.map_or(size[1],|b|b.bottom_y)};
             self.seasonal_mascot.set_tuning(self.fx_features.mascot_tuning);
             let music_playing = MUSIC_PLAYING.load(Ordering::Relaxed);
             let out = self.seasonal_mascot.step(
