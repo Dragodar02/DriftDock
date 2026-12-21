@@ -74,9 +74,9 @@ In **Settings → Seasons & FX**, select a season and adjust mascot size (65–1
 
 Switching away from snow clears the white layer from the glass while keeping fallen petals and leaves. Turn off **Live Weather Sync** to keep precipitation tied to your selected season.
 
-In **Character**, select a card to keep a character across seasons. **By season** follows the preset, **Take turns** rotates on a shared 1–1440 minute clock, and **Off** hides the mascot. Expand the skill list to disable individual actions. **Play skill now** requests a one-time action while FX is running and the dock is visible.
+In **Character**, filter by season or search for a name in English or Ukrainian. Select a card and use **Preview** to see a short animation in Settings. **Apply** pins that character across seasons. **Random daily** selects one character per UTC day. **Seasonal rotation** alternates between the preset character and its seasonal companion each UTC day, featuring Boo throughout October on the autumn preset. **By season** keeps existing preset choices. **By season** follows the preset, **Take turns** rotates on a shared 1–1440 minute clock, and **Off** hides the mascot. Expand the skill list to disable individual actions. **Play skill now** requests a one-time action while FX is running and the dock is visible.
 
-![Character picker in Ukrainian](assets/screenshots/characters.png)
+![Character picker in Ukrainian](assets/screenshots/characters-nine.png)
 
 | Character | Actions |
 |---|---|
@@ -84,6 +84,13 @@ In **Character**, select a card to keep a character across seasons. **By season*
 | Ginger Fox · 11 | Walk, rest, wave jump, petting, dance, burrow, leaf hunt, mushrooms, tail spin, stalk, autumn nap |
 | Umbrella Frog · 11 | Walk, rest, wave jump, petting, dance, puddles, bug hunt, umbrella flight, chorus, leaf boat, rainbow |
 | Sakura Cat · 11 | Walk, rest, wave jump, petting, dance, petal catch, mock icon, sunbeam, laser, box, moonlight concert |
+| Pingo · winter · 11 | Belly slide, ice fishing, snow fight, scarf train, high dive, happy feet, snow wall, snowdrift, shiver, gull, iceberg nap |
+| Bristle · autumn · 11 | Apples, rolling ball, leaf pile, mushroom, rain shelter, sneeze, firefly, chestnut, stash, shadow, nap |
+| Buzz · spring · 11 | Pollination, figure eight, glass bounce, nectar, dodge, daisy, fly duel, shower, waggle dance, grooming, spiral |
+| Chami · summer · 11 | Colour match, butterfly, eyes, sunglasses, climb, invisible, ice cream, dance, surf, rainbow, lamp |
+| Boo · autumn · 11 | Peek, trail, scare, hide, lantern, candy, frost, bat, twins, book, nap |
+
+Chami's colour match samples nine nearby pixels once at the start of the skill and retains only a palette index. Disable this skill to skip sampling. Run `driftdock-fx.exe --test-season-frames` for a separate, windowless GPU check. It uses synthetic geometry and no desktop samples, writing 55 premultiplied BGRA frames under the system temporary directory in `DriftDock-frame-test-<pid>`.
 
 Regenerate props with `node packaging/export_season_scenes.mjs`. For an isolated visual test run `./packaging/Test-FxSmoke.ps1 -Seconds 180 -Warmup 15 -TestDock bottom -ShowSkills all -Settings '{"active":{"mascot":"fox","particleMode":"none"}}'`. The test writes transparent FX frames next to the temporary profile. Use `left` or `right` to simulate a side dock.
 
@@ -138,7 +145,7 @@ DriftDock/
 │   └── snowhush-{core,locales}/   # Optional depth-ai & multiplayer features available via Cargo flags
 ├── apps/
 │   ├── dock/                # driftdock.exe — Dock, top Menu Bar, Search, Weather bridge & Season menu
-│   ├── fx/                  # driftdock-fx.exe (3.6 MB) — D3D11 particles, 4 mascots, garland, fireflies, Autopilot
+│   ├── fx/                  # driftdock-fx.exe (3.6 MB) — D3D11 particles, 9 mascots, garland, fireflies, Autopilot
 │   └── settings/            # driftdock-settings.exe — React + TypeScript + Tauri visual Settings GUI
 ├── assets/
 │   ├── banner.jpg           # Hero banner & Social Preview
