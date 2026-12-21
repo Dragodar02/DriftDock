@@ -491,7 +491,7 @@ impl Gpu {
             let prop_atlas=upload_seasonal(seasonal_mascot::props::RGBA)?;
             let fox_atlas = upload_seasonal(include_bytes!("seasonal_mascot/fox_motion.bin"))?;
             let cat_atlas = upload_seasonal(include_bytes!("seasonal_mascot/cat_motion.bin"))?;
-            let penguin_atlas=upload_seasonal(seasonal_mascot::penguin::ATLAS)?;
+            let penguin_atlas = upload_seasonal(include_bytes!("seasonal_mascot/penguin_motion.bin"))?;
             let hedgehog_atlas=upload_seasonal(seasonal_mascot::hedgehog::ATLAS)?;
             let bee_atlas=upload_seasonal(seasonal_mascot::bee::ATLAS)?;
             let chameleon_atlas=upload_seasonal(seasonal_mascot::chameleon::ATLAS)?;
