@@ -96,6 +96,19 @@ impl Redactor {
     }
 }
 
+fn gpu_name() -> String {
+    use windows::Win32::Graphics::Dxgi::{CreateDXGIFactory1, IDXGIFactory1};
+    // SAFETY: DXGI returns owned interfaces. Read only the adapter model, never its identifiers.
+    let model = unsafe {
+        CreateDXGIFactory1::<IDXGIFactory1>().and_then(|factory| factory.EnumAdapters1(0))
+            .and_then(|adapter| adapter.GetDesc1())
+    };
+    model.map_or_else(|_| "unknown".into(), |desc| {
+        let n = desc.Description.iter().position(|&c| c == 0).unwrap_or(desc.Description.len());
+        String::from_utf16_lossy(&desc.Description[..n])
+    })
+}
+
 fn displays() -> String {
     let monitors = muelle_shell::system::monitors();
     if monitors.is_empty() {
@@ -105,16 +118,29 @@ fn displays() -> String {
     for (index, monitor) in monitors.iter().enumerate() {
         let rect = monitor.screen;
         lines.push_str(&format!(
-            "- {}×{} at {:.0}%, position {},{}{}\n",
+            "- {}×{} at {:.0}% ({:.0} DPI), position {},{}{}\n",
             rect.right - rect.left,
             rect.bottom - rect.top,
             monitor.scale * 100.0,
+            monitor.scale * 96.0,
             rect.left,
             rect.top,
             if index == 0 { " (primary)" } else { "" },
         ));
     }
     lines
+}
+
+// Allowlist only bounded scalar preferences. User-created names, paths, coordinates
+// and future configuration fields must never leak into a clipboard report.
+fn public_settings(value: &Value) -> Value {
+    let mut result = serde_json::Map::new();
+    for key in ["iconSize", "magnifiedSize", "magnification", "autoHide", "menuBar", "dockShimmer"] {
+        if let Some(v) = value.get(key).filter(|v| v.is_boolean() || v.is_number()) {
+            result.insert(key.to_owned(), v.clone());
+        }
+    }
+    Value::Object(result)
 }
 
 fn config_json(redactor: &Redactor) -> String {
@@ -127,7 +153,7 @@ fn config_json(redactor: &Redactor) -> String {
         Err(error) => return format!("(config.json could not be read: {:?})", error.kind()),
     };
     match serde_json::from_str::<Value>(text.trim_start_matches('\u{feff}')) {
-        Ok(value) => serde_json::to_string_pretty(&redactor.config(value))
+        Ok(value) => serde_json::to_string_pretty(&redactor.config(public_settings(&value)))
             .unwrap_or_else(|_| "(config.json could not be written out)".to_owned()),
         // Unreadable JSON is itself a clue; its contents could hold anything,
         // so only say where it broke.
@@ -142,10 +168,11 @@ fn config_json(redactor: &Redactor) -> String {
 pub(crate) fn report(version: &str) -> String {
     let redactor = Redactor::from_environment();
     format!(
-        "**Muelle:** {version}\n**Windows:** {windows}\n**Displays:**\n{displays}\n\
-         <details><summary>config.json (location and user name removed)</summary>\n\n\
+        "**DriftDock:** {version}\n**Windows:** {windows}\n**GPU:** {gpu}\n**Displays:**\n{displays}\n\
+         <details><summary>config.json (selected display preferences only)</summary>\n\n\
          ```json\n{config}\n```\n\n</details>\n",
         windows = muelle_shell::system::windows_version(),
+        gpu = gpu_name(),
         displays = displays(),
         config = config_json(&redactor),
     )
@@ -239,6 +266,12 @@ pub async fn diagnostics(app: tauri::AppHandle) -> Result<String, String> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn copied_info_excludes_free_text_and_paths() {
+        let raw = serde_json::json!({"iconSize": 40, "menuBar": "private", "pinned": ["private"], "unknown": "private"});
+        assert_eq!(public_settings(&raw), serde_json::json!({"iconSize":40}));
+    }
 
     fn redactor() -> Redactor {
         Redactor::new(
