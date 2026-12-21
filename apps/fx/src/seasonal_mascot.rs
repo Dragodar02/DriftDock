@@ -145,8 +145,9 @@ impl SeasonalMascot {
             self.kind=kind;self.bag=Bag::default();
         }
         let Some(zone) = dock else {
+            let dirty=self.initialized;
             self.cancel();
-            return SeasonalMascotOut::default();
+            return SeasonalMascotOut {dirty,..Default::default()};
         };
         let list=skills(kind);
         let cursor=cursor.map(|c|self.view.local(c));

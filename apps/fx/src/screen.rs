@@ -461,7 +461,20 @@ impl Screen {
     pub fn frame(&mut self, gpu: &Gpu, clock: &Clock, now: i64, budget: PowerBudget, sky: Sky, time: f32, windows: Option<&Tracker>) -> Result<bool> {
         let dt = if self.last_step == 0 { 1.0 / 60.0 } else { clock.seconds(now - self.last_step).min(0.05) as f32 };
         self.last_step = now;
-        let bridge_snap = self.poll_bridge();
+        let mut bridge_snap = self.poll_bridge();
+        if self.is_primary && self.layer.is_none() && crate::smoke_seconds().is_some(){
+            static FIXTURE:std::sync::OnceLock<Option<String>>=std::sync::OnceLock::new();
+            if let Some(side)=FIXTURE.get_or_init(||std::env::args().find_map(|s|s.strip_prefix("--test-dock=").map(str::to_owned))){
+                let r=self.monitor.rect;
+                let x=(r.left+r.right)/2;
+                let rect=match side.as_str(){
+                    "left"=>[r.left+8,r.top+120,r.left+88,r.bottom-120],
+                    "right"=>[r.right-88,r.top+120,r.right-8,r.bottom-120],
+                    _=>[x-380,r.bottom-95,x+380,r.bottom-12],
+                };
+                bridge_snap=Some(BridgeSnapshot{dock_visible:1,dock_rect:rect,..Default::default()});
+            }
+        }
         if let Some(tracker) = windows {
             self.follow(tracker, clock, now, bridge_snap);
         }
@@ -642,6 +655,7 @@ impl Screen {
                 (if left{-1}else{1},Some(DockZone{left:f.y,right:f.y+f.height,top:if left{f.x+f.width+26.}else{size[0]-f.x+26.}}))
             }else{(0,dock_zone)};
             let hidden=self.covered||bridge_snap.is_some_and(|b| b.dock_visible==0 && b.dock_rect!=[0;4]);
+            if demo.is_some(){log!("skill ground hidden={hidden}, side={side}, dock={}, zone={}",frame.is_some(),zone.is_some());}
             let (x,sample)=self.seasonal_mascot.target_origin();
             let particle=zone.filter(|_|side==0&&(sample||preview.is_some())).and_then(|d|{
                 use snowhush_core::simulation::Mode;
