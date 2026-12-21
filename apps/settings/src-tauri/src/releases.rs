@@ -202,7 +202,7 @@ mod tests {
             std::process::id(),
             SystemTime::now()
                 .duration_since(UNIX_EPOCH)
-                .unwrap()
+                .unwrap_or_default()
                 .as_nanos()
         ));
         let no_call = || panic!("unexpected HTTP");
@@ -212,57 +212,60 @@ mod tests {
         assert!(refresh(&path, true, DAY, no_call).is_none());
         assert!(
             refresh(&path, true, DAY + 1, || Ok(Some("v99.1.0".into())))
-                .unwrap()
-                .announce
+                .is_some_and(|n| n.announce)
         );
-        mark(&path, "99.1.0").unwrap();
-        assert!(!refresh(&path, true, DAY + 2, no_call).unwrap().announce);
+        assert!(mark(&path, "99.1.0").is_some());
+        assert!(refresh(&path, true, DAY + 2, no_call).is_some_and(|n| !n.announce));
         assert!(refresh(&path, false, 3 * DAY, no_call).is_none());
         assert!(
-            refresh(&path, true, 3 * DAY, || Ok(Some("99.2.0".into())))
-                .unwrap()
-                .announce
+            refresh(&path, true, 3 * DAY, || Ok(Some("99.2.0".into()))).is_some_and(|n| n.announce)
         );
     }
 
     #[test]
-    fn loopback_release_api() {
+    fn loopback_release_api() -> Result<(), Box<dyn std::error::Error>> {
         for status in [200, 404, 403, 500, 302] {
-            let server = TcpListener::bind("127.0.0.1:0").unwrap();
-            let url = format!("http://{}/latest", server.local_addr().unwrap());
-            let handle = std::thread::spawn(move || {
-                let (mut client, _) = server.accept().unwrap();
+            let server = TcpListener::bind("127.0.0.1:0")?;
+            let url = format!("http://{}/latest", server.local_addr()?);
+            let handle = std::thread::spawn(move || -> std::io::Result<()> {
+                let (mut client, _) = server.accept()?;
                 let mut bytes = Vec::new();
                 for b in std::io::BufReader::new(&client).bytes() {
-                    bytes.push(b.unwrap());
+                    bytes.push(b?);
                     if bytes.ends_with(b"\r\n\r\n") {
                         break;
                     }
                 }
-                let request = String::from_utf8(bytes).unwrap().to_lowercase();
+                let request = String::from_utf8_lossy(&bytes).to_lowercase();
                 assert!(request.starts_with("get /latest http/1.1"));
                 assert!(request.contains(&format!("user-agent: driftdock/{CURRENT}")));
                 assert!(!request.contains("authorization:") && !request.contains("cookie:"));
                 let body = r#"{"draft":false,"prerelease":false,"tag_name":"v1.10.0","html_url":"https://example.invalid"}"#;
-                write!(client, "HTTP/1.1 {status} Test\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",body.len()).unwrap();
+                write!(
+                    client,
+                    "HTTP/1.1 {status} Test\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                )
             });
             let result = fetch(&url);
-            handle.join().unwrap();
+            handle.join().map_err(|_| "mock server panicked")??;
             match status {
                 200 => assert_eq!(result, Ok(Some("v1.10.0".into()))),
                 404 => assert_eq!(result, Ok(None)),
                 _ => assert!(result.is_err()),
             }
         }
+        Ok(())
     }
 
     #[test]
     #[ignore = "one explicit public GitHub request"]
-    fn public_release_probe() {
-        let tag = fetch(LATEST).expect("GitHub metadata or 404");
+    fn public_release_probe() -> Result<(), ()> {
+        let tag = fetch(LATEST)?;
         println!(
             "latest stable tag: {tag:?}, newer: {:?}",
             tag.as_deref().and_then(|t| newer(t, CURRENT))
         );
+        Ok(())
     }
 }

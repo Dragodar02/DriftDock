@@ -818,7 +818,7 @@ mod tests {
     }
 
     #[test]
-    fn settings_and_custom_presets_round_trip_and_handle_corruption() {
+    fn settings_and_custom_presets_round_trip_and_handle_corruption() -> std::io::Result<()> {
         let tmp = std::env::temp_dir().join(format!("driftdock-ipc-test-{}", std::process::id()));
         let _ = fs::remove_dir_all(&tmp);
         let settings_file = tmp.join("settings.json");
@@ -826,7 +826,7 @@ mod tests {
         let mut cfg = DriftDockSettings::default();
         cfg.apply_preset(SeasonPreset::spring());
         cfg.language = "uk".into();
-        save_settings_to(&settings_file, &cfg).expect("save settings");
+        save_settings_to(&settings_file, &cfg)?;
 
         let loaded = load_settings_from(&settings_file);
         assert_eq!(loaded.active_season, "spring");
@@ -835,11 +835,11 @@ mod tests {
         assert_eq!(loaded.revision, 2);
 
         // Corrupt JSON gracefully falls back to defaults
-        fs::write(&settings_file, b"{corrupt").expect("write corrupt");
+        fs::write(&settings_file, b"{corrupt")?;
         let fallback = load_settings_from(&settings_file);
         assert_eq!(fallback.active_season, "winter");
-        assert_eq!(fs::read(settings_file.with_extension("json.corrupt")).unwrap(), b"{corrupt");
-        assert!(serde_json::from_slice::<DriftDockSettings>(&fs::read(&settings_file).unwrap()).is_ok());
+        assert_eq!(fs::read(settings_file.with_extension("json.corrupt"))?, b"{corrupt");
+        assert!(serde_json::from_slice::<DriftDockSettings>(&fs::read(&settings_file)?).is_ok());
 
         // Custom preset save + list
         let seasons_dir = tmp.join("seasons");
@@ -847,12 +847,13 @@ mod tests {
         custom.id = "cyber-frost".into();
         custom.name = "Cyber Frost".into();
         custom.icon_tint = "#38BDF8".into();
-        save_custom_preset_in(&seasons_dir, &custom).expect("save custom");
+        save_custom_preset_in(&seasons_dir, &custom)?;
         let list = list_custom_presets_in(&seasons_dir);
         assert_eq!(list.len(), 1);
         assert_eq!(list[0].id, "cyber-frost");
 
         let _ = fs::remove_dir_all(&tmp);
+        Ok(())
     }
 
     #[cfg(windows)]
