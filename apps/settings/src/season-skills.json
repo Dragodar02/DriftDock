@@ -65,5 +65,18 @@
     {"id":"shiver","uk":"Замерз","en":"Shiver","min":4,"max":6,"cooldown":60,"weight":6,"when":"any","edge":false},
     {"id":"gull","uk":"Чайка","en":"Feed the gull","min":6,"max":8,"cooldown":180,"weight":2,"when":"any","edge":false},
     {"id":"iceberg","uk":"Сон на кризі","en":"Iceberg nap","min":7,"max":9,"cooldown":240,"weight":2,"when":"any","edge":false}
+  ],
+  "hedgehog": [
+    {"id":"apples","uk":"Ловля яблук","en":"Apple catch","min":4,"max":6,"cooldown":20,"weight":7,"when":"any","edge":false},
+    {"id":"roll","uk":"Кулька","en":"Rolling ball","min":4,"max":6,"cooldown":45,"weight":6,"when":"any","edge":false},
+    {"id":"pile","uk":"Купа листя","en":"Leaf pile","min":5,"max":6,"cooldown":75,"weight":5,"when":"any","edge":false},
+    {"id":"mushroom","uk":"Грибник","en":"Foraging","min":4,"max":6,"cooldown":30,"weight":5,"when":"any","edge":false},
+    {"id":"rainLeaf","uk":"Листок від дощу","en":"Rain shelter","min":5,"max":8,"cooldown":60,"weight":6,"when":"rain","edge":false},
+    {"id":"pollen","uk":"Чхання","en":"Pollen sneeze","min":3,"max":5,"cooldown":45,"weight":4,"when":"any","edge":false},
+    {"id":"follow","uk":"Світлячок","en":"Watch a firefly","min":4,"max":6,"cooldown":15,"weight":7,"when":"any","edge":false},
+    {"id":"chestnut","uk":"Футбол","en":"Chestnut kick","min":5,"max":7,"cooldown":95,"weight":4,"when":"any","edge":false},
+    {"id":"stash","uk":"Запаси","en":"Apple stash","min":5,"max":7,"cooldown":120,"weight":3,"when":"any","edge":true},
+    {"id":"shadow","uk":"Тінь","en":"Shadow scare","min":4,"max":6,"cooldown":130,"weight":3,"when":"any","edge":false},
+    {"id":"yawn","uk":"Сон у листі","en":"Leaf nap","min":7,"max":9,"cooldown":180,"weight":2,"when":"any","edge":false}
   ]
 }

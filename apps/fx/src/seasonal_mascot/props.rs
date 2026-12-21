@@ -44,7 +44,11 @@ pub enum Prop {
     Snow,
     Gull,
     Scarf,
+    Apple,
+    Nut,
+    Shade,
+    Quills,
 }
-pub const COUNT: u32 = 42;
+pub const COUNT: u32 = 46;
 pub const RGBA: &[u8] = include_bytes!("props.bin");
 const _: () = assert!(RGBA.len() == COUNT as usize * 40 * 44 * 4);

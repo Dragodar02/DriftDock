@@ -169,6 +169,18 @@ frame('Fish');oval(15,22,14,11,blue);oval(33,22,6,14,'62e5ca');eye(8,20,0);line(
 frame('Snow');oval(20,22,19,19,'aeecff');oval(20,19,18,16,white)
 frame('Gull');line(1,7,19,23,white,4);line(19,23,35,6,white,4);oval(20,25,11,6,cream);box(30,22,8,3,gold)
 frame('Scarf');box(0,8,40,28,'ef4358');box(6,8,6,28,cream);box(17,8,4,28,gold)
+actor('hedgehog',(f,h)=>{
+ feet(f,h,wood)
+ for(let j=0;j<12;j++){let a=j*.29;line(17,23+h,15-15*Math.cos(a),23+h-18*Math.sin(a),j%2?'603846':'854237',4)}
+ oval(17,25+h,15,14,'834139')
+ for(let j=0;j<5;j++)line(4+j*4,17+h+j%2*4,7+j*4,20+h+j%2*4,'e48a50',2)
+ oval(24,28+h,11,10,'ffcf87');oval(29,30+h,9,5,cream);oval(36,28+h,3,3,ink)
+ oval(18,19+h,4,4,'de9759');eye(26,25+h,f);box(20,30+h,4,2,pink)
+})
+frame('Apple');oval(13,25,11,15,'e63438');oval(25,24,12,16,'ff5946');line(19,13,22,1,wood,3);oval(27,6,6,3,green);box(9,15,5,5,cream)
+frame('Nut');oval(20,22,18,17,'853d21');oval(20,31,14,7,'e9b46b');oval(12,13,5,3,'f39558')
+frame('Shade');oval(20,23,19,17,ink,120)
+frame('Quills');for(let j=0;j<12;j++){let a=j*Math.PI/6;line(19,21,18+17*Math.cos(a),20+18*Math.sin(a),wood,3)}
 // Character props
 const sheet = Buffer.alloc(40*44*4*frames.size)
 let n=0
