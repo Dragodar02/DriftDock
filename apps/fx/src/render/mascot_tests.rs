@@ -84,6 +84,9 @@ fn check_effects(side: u32) -> Result<()> {
         let ps = |entry| pixel_shader(&device, &compile(entry, s!("ps_4_0"))?);
         let ball = ps(s!("snowballFragment"))?;
         let halo = ps(s!("santaAuraFragment"))?;
+        if side == 96 {
+            ps(s!("spriteFragment"))?;
+        }
         let _atlas = ps(s!("santaFragment"))?;
         let uniforms = dynamic_buffer(&device, size_of::<Uniforms>(), D3D11_BIND_CONSTANT_BUFFER)?;
         let placement = dynamic_buffer(&device, size_of::<Placement>(), D3D11_BIND_CONSTANT_BUFFER)?;
@@ -100,7 +103,8 @@ fn check_effects(side: u32) -> Result<()> {
         mapped.pData.cast::<Uniforms>().write(data);
         ctx.Unmap(&uniforms, 0);
 
-        let mut render = |shader: &ID3D11PixelShader, span, ground| -> Result<Vec<u8>> {
+        let render = |shader: &ID3D11PixelShader, span, ground| -> Result<Vec<u8>> {
+            let mut mapped = D3D11_MAPPED_SUBRESOURCE::default();
             ctx.Map(&placement, 0, D3D11_MAP_WRITE_DISCARD, 0, Some(&mut mapped))?;
             mapped.pData.cast::<Placement>().write(Placement {
                 anchor: [48.0, 0.0],
@@ -162,6 +166,16 @@ fn check_effects(side: u32) -> Result<()> {
                 }
             }
         }
+        data.debug_quads = 1.0;
+        ctx.Map(&uniforms, 0, D3D11_MAP_WRITE_DISCARD, 0, Some(&mut mapped))?;
+        mapped.pData.cast::<Uniforms>().write(data);
+        ctx.Unmap(&uniforms, 0);
+        let outlined = render(&halo, [0.8, 0.8], 107.0)?;
+        assert_eq!(&outlined[..4], &[255, 0, 255, 255]);
+        let outlined_ball = render(&ball, [7.0, 0.0], 0.5)?;
+        assert_eq!(&outlined_ball[..4], &[0, 255, 255, 255]);
+        capture("debug-aura", &outlined);
+        capture("debug-roll", &outlined_ball);
         Ok(())
     }
 }

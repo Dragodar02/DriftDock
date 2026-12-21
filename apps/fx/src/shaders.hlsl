@@ -29,7 +29,7 @@ cbuffer Uniforms : register(b0) {
     float blossom;
     // One while fallen leaves wither away.
     float wilt;
-    float padding;
+    float debugQuads;
     // Local dock magnification arch: (hover_x, amount 0..1, max_lift, radius).
     float4 dockHover;
     // Dock cutout for the ground pile: (cut_left, cut_right, taper_px, active).
@@ -973,7 +973,14 @@ float4 leafSmear(SpriteOut i, float2 p) {
     return sum;
 }
 
+// DRIFTDOCK_DEBUG_QUADS=1 makes the original geometry visible before any discard.
+bool quadBorder(float2 uv) {
+    return any(min(uv, 1.0 - uv) < fwidth(uv));
+}
+
 float4 spriteFragment(SpriteOut i) : SV_Target {
+    if (debugQuads > 0.0 && i.ghost.x <= 0.0 && i.leaf.x == 0.0 && i.rain.x <= 0.0 && quadBorder(i.coord))
+        return float4(0.0, 1.0, 1.0, 1.0);
     // Quad coordinates run down the screen; velocities run up.
     float2 p = float2(i.coord.x - 0.5, 0.5 - i.coord.y);
     float2 q = p;
@@ -1564,6 +1571,7 @@ float4 pumpkinFragment(PumpkinOut i) : SV_Target {
 // Placement fields: signSpan.x = master intensity (0..1), signSpan.y = style/burst boost (0..1),
 // signGround = palette * 100.0 + phase seed (0=Holiday, 1=Frost, 2=Gold, 3=Aurora, 4=Sakura).
 float4 santaAuraFragment(SignOut i) : SV_Target {
+    if (debugQuads > 0.0 && quadBorder(i.uv)) return float4(1.0, 0.0, 1.0, 1.0);
     float intensity = saturate(signSpan.x);
     if (intensity <= 0.005) discard;
     float burst = saturate(signSpan.y);
@@ -1642,6 +1650,7 @@ float4 santaAuraFragment(SignOut i) : SV_Target {
 // complete with spinning Santa hat pom-pom & boots poking out, 3D snow shading, and pre-pop frost cracks!
 // Placement fields: signSpan.x = rollAngle (radians), signSpan.y = crack/swell amount (0..1), signGround = growth (0..1).
 float4 snowballFragment(SignOut i) : SV_Target {
+    if (debugQuads > 0.0 && quadBorder(i.uv)) return float4(0.0, 1.0, 1.0, 1.0);
     float roll = signSpan.x;
     float crack = saturate(signSpan.y);
     float growth = saturate(signGround);

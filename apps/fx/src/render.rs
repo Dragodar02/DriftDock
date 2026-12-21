@@ -100,7 +100,7 @@ struct Uniforms {
     blossom: f32,
     /// One while fallen leaves wither away.
     wilt: f32,
-    padding: f32,
+    debug_quads: f32,
     /// Local dock magnification arch: [hover_x, amount (0..1), max_lift, radius].
     dock_hover: [f32; 4],
     /// Dock cutout for the ground pile: [cut_left, cut_right, taper_px, active].
@@ -891,6 +891,9 @@ impl Surface {
             let (cursor, glow) = ambient.lantern;
             let shake = simulation.shake();
             let lights = simulation.tree_lights();
+            // Read once per process, never query the environment in the frame loop.
+            static DEBUG_QUADS: OnceLock<bool> = OnceLock::new();
+            let debug_quads = *DEBUG_QUADS.get_or_init(|| std::env::var("DRIFTDOCK_DEBUG_QUADS").as_deref() == Ok("1"));
             let mut uniforms = Uniforms {
                 view_size: [simulation.width(), simulation.height()],
                 scale: 1.0,
@@ -914,7 +917,7 @@ impl Surface {
                 autumn: if simulation.leafy() { 1.0 } else { 0.0 },
                 blossom: if simulation.blossom() { 1.0 } else { 0.0 },
                 wilt: if simulation.wilts() { 1.0 } else { 0.0 },
-                padding: 0.0,
+                debug_quads: if debug_quads { 1.0 } else { 0.0 },
                 dock_hover,
                 dock_rect: [0.0; 4],
                 footprints: [[0.0; 4]; MAX_FOOTPRINTS],
