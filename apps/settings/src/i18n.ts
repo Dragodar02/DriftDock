@@ -69,3 +69,32 @@ export function resolveLanguage(
 export function textsFor(language: ResolvedLanguage): Texts {
   return TEXTS[language];
 }
+
+export const characterText = {
+  uk: {
+    title: "Персонаж", active: "Активний", count: "анімацій", skills: "Скіли цього персонажа",
+    run: "Показати скіл зараз", period: "Інтервал, хв", bySeason: "За сезоном",
+    rotate: "Усі по черзі", off: "Вимкнено", fixed: "Обрати", paused: "Ефекти призупинено",
+    seasons: { winter: "Зима", autumn: "Осінь", summer: "Літо", spring: "Весна" },
+    names: { santa: "Дід Мороз", fox: "Лисиця", cat: "Кіт", frog: "Жаба" },
+    descriptions: {
+      santa: "Будує сніговиків і літає на санях.",
+      fox: "Риє нору й полює на листя.",
+      cat: "Ловить пелюстки й ховається в коробці.",
+      frog: "Стрибає по калюжах і співає під музику.",
+    },
+  },
+  en: {
+    title: "Character", active: "Active", count: "animations", skills: "Skills for this character",
+    run: "Play skill now", period: "Interval, min", bySeason: "By season",
+    rotate: "Take turns", off: "Off", fixed: "Choose", paused: "Effects are paused",
+    seasons: { winter: "Winter", autumn: "Autumn", summer: "Summer", spring: "Spring" },
+    names: { santa: "Santa", fox: "Ginger Fox", cat: "Sakura Cat", frog: "Umbrella Frog" },
+    descriptions: {
+      santa: "Builds snowmen and rides a sleigh.",
+      fox: "Digs a burrow and hunts for leaves.",
+      cat: "Catches petals and hides in a box.",
+      frog: "Splashes in puddles and sings along.",
+    },
+  },
+};

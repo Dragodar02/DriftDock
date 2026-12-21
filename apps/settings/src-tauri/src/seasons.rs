@@ -172,8 +172,9 @@ pub async fn save_driftdock_settings(
         settings.active.intensity = settings.active.intensity.min(100);
         settings.mascot_config.scale = settings.mascot_config.scale.clamp(65, 150);
         settings.mascot_config.speed = settings.mascot_config.speed.clamp(50, 160);
+        settings.mascot_config.rotate_minutes = settings.mascot_config.rotate_minutes.clamp(1, 1440);
         if settings.active.particle_mode == ParticleMode::None
-            && settings.active.mascot == MascotKind::None
+            && settings.mascot_config.resolve(settings.active.mascot, 0) == MascotKind::None
             && !settings.active.garland
             && !settings.active.aurora
             && !settings.active.countdown

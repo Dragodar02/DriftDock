@@ -1,0 +1,33 @@
+.cast { display:grid; gap:14px; padding:16px; color:var(--text); min-width:0; }
+.cast-top,.cast-period,.cast-enable,.cast-play,.cast-modes,.cast-list label { display:flex; align-items:center; flex-wrap:wrap; gap:7px; }
+.cast-top { justify-content:space-between; }
+.cast-top strong { font-size:15px; }
+.cast :is(button,input,select,summary) { font:inherit; color:inherit; cursor:pointer; }
+.cast :is(button,input,select,summary):focus-visible { outline:3px solid var(--accent); outline-offset:2px; }
+.cast-modes { gap:3px; border-radius:10px; padding:3px; background:var(--hover); }
+.cast-modes button,.cast-play button,.cast select,.cast-period input { padding:7px 10px; border:1px solid var(--line); background:var(--card); border-radius:8px; }
+.cast-modes button { border-color:transparent; background:transparent; font-size:12px; }
+.cast-modes button[aria-pressed=true] { background:var(--segment); box-shadow:0 1px 5px #0002; }
+.cast-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr)); gap:11px; }
+.cast-tile[data-season=winter]{ --tone:#599fe4; }
+.cast-tile[data-season=autumn]{ --tone:#ed8e44; }
+.cast-tile[data-season=spring]{ --tone:#ed83ad; }
+.cast-tile[data-season=summer]{ --tone:#56bd8b; }
+.cast-tile { --season-accent:var(--tone); color:var(--text); }
+.cast-picture { display:grid; grid-template-columns:1fr 44px 1fr; gap:3px; align-items:center; padding:9px; width:100%; box-sizing:border-box; background:linear-gradient(145deg,color-mix(in srgb,var(--tone) 28%,transparent),color-mix(in srgb,var(--tone) 10%,transparent)); }
+.cast-picture b,.cast-picture>span:first-child { font-size:10px; padding:3px 5px; background:var(--card); border-radius:9px; justify-self:start; }
+.cast-picture b { justify-self:end; background:var(--text); color:var(--segment); }
+.cast-copy { display:grid; width:100%; padding:11px 12px 12px; gap:5px; grid-template-columns:1fr auto; box-sizing:border-box; align-items:center; }
+.cast-copy strong { font-size:13px; }
+.cast-copy small { color:var(--text-dim); font-size:11px; }
+.cast-copy span { grid-column:1/-1; line-height:1.45; font-size:12px; }
+.cast .season-sprite canvas { animation-play-state:running; }
+.cast .cast-enable { font-weight:600; }
+.cast-play select { flex:1; min-width:125px; }
+.cast-play button { background:var(--text); color:var(--segment); }
+.cast-play button:disabled { opacity:.58; cursor:default; }
+.cast :is(select,option) { background:var(--segment); }
+.cast-list { display:grid; grid-template-columns:repeat(auto-fit,minmax(168px,1fr)); gap:9px; margin-top:12px; }
+.cast input[type=checkbox]{ accent-color:var(--accent); width:15px; height:15px; flex:none; }
+.cast details { border-top:1px solid var(--line); padding-top:11px; }
+@media(prefers-reduced-motion:reduce){ .cast .season-sprite canvas { animation:none; } }

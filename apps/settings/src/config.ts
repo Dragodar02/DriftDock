@@ -470,7 +470,15 @@ export interface AutopilotConfig {
 
 export type AuraStyle = "holiday" | "frost" | "gold" | "aurora" | "sakura";
 
+export type CharacterMode = "bySeason" | "fixed" | "rotate" | "off";
 export interface MascotConfig {
+  characterMode: CharacterMode;
+  fixedCharacter: MascotKind;
+  rotateMinutes: number;
+  disabledCharacters: MascotKind[];
+  disabledSkills: string[];
+  previewSkill: string;
+  previewAt: number;
   scale: number;
   speed: number;
   magicAura: boolean;
@@ -481,6 +489,13 @@ export interface MascotConfig {
 }
 
 export const defaultMascotConfig: MascotConfig = {
+  characterMode: "bySeason",
+  fixedCharacter: "santa",
+  rotateMinutes: 15,
+  disabledCharacters: [],
+  disabledSkills: [],
+  previewSkill: "",
+  previewAt: 0,
   scale: 100,
   speed: 100,
   magicAura: true,

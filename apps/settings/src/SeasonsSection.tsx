@@ -22,7 +22,8 @@ import {
 } from "./config";
 import { Card, Row, Select, Slider, SubRow, Toggle } from "./controls";
 import { SeasonSprite } from "./SeasonSprite";
-import type { Texts } from "./i18n";
+import { textsFor, type Texts } from "./i18n";
+import { CharacterPicker, currentActor, useMinute } from "./CharacterPicker";
 
 interface SeasonsSectionProps {
   t: Texts;
@@ -119,6 +120,7 @@ function seasonDetail(t: Texts, preset: SeasonPreset): string {
 export function SeasonsSection({ t, onDockConfigSynced, onSeasonVisualChange, flushRef }: SeasonsSectionProps) {
   const [state, setState] = useState<SeasonsState | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const minute = useMinute();
   const [gamesText, setGamesText] = useState("");
   const [renderText, setRenderText] = useState("");
   const [presetName, setPresetName] = useState("");
@@ -322,7 +324,8 @@ export function SeasonsSection({ t, onDockConfigSynced, onSeasonVisualChange, fl
   const updateMascot = (patch: Partial<MascotConfig>, immediate = true) => updateSettings(
     (cur) => ({ ...cur, mascotConfig: { ...defaultMascotConfig, ...cur.mascotConfig, ...patch } }), false, immediate,
   );
-  const hasMascot = active.mascot !== "none";
+  const actor = currentActor(tuning, active.mascot, minute);
+  const hasMascot = actor !== "none";
   const toggleFx = (enabled: boolean) => {
     // Resume the selected season, including mascot-only configurations.
     // The Off preset has no effects to restart, so restore the last selection.
@@ -371,7 +374,7 @@ export function SeasonsSection({ t, onDockConfigSynced, onSeasonVisualChange, fl
   ];
 
   const activeVisual = SEASON_VISUALS[seasonThemeFor(settings)];
-  const activeMascotLabel = mascotOptions.find((m) => m.value === active.mascot)?.label ?? t.seasonsMascotNone;
+  const activeMascotLabel = mascotOptions.find((m) => m.value === actor)?.label ?? t.seasonsMascotNone;
 
   return (
     <>
@@ -387,7 +390,7 @@ export function SeasonsSection({ t, onDockConfigSynced, onSeasonVisualChange, fl
         </div>
         <div className="season-hero-content">
           <span className="season-hero-emblem" data-live={settings.fxEnabled} aria-hidden="true">
-            {hasMascot ? <SeasonSprite kind={active.mascot} tempo={tuning.speed} /> : activeVisual.badge}
+            {hasMascot ? <SeasonSprite kind={actor} tempo={tuning.speed} /> : activeVisual.badge}
           </span>
           <div className="season-hero-text">
             <strong>{seasonLabel(t, active)}</strong>
@@ -583,24 +586,12 @@ export function SeasonsSection({ t, onDockConfigSynced, onSeasonVisualChange, fl
       </Card>
 
       <Card title={t.seasonsGroupAtmosphere}>
-        <Row label={t.seasonsMascotSelect} hint={t.seasonsMascotSelectHint}>
-          <Select<MascotKind>
-            label={t.seasonsMascotSelect}
-            value={active.mascot}
-            options={mascotOptions}
-            onChange={(mascot) =>
-              updateSettings(
-                (cur) => ({
-                  ...cur,
-                  fxEnabled: cur.fxEnabled || mascot !== "none",
-                  active: { ...cur.active, mascot },
-                }),
-                false,
-                true,
-              )
-            }
-          />
-        </Row>
+        <CharacterPicker language={t === textsFor("uk") ? "uk" : "en"} config={tuning} active={actor} enabled={settings.fxEnabled}
+          onChange={patch => updateSettings(cur => ({
+            ...cur,
+            fxEnabled: cur.fxEnabled || Boolean(patch.characterMode && patch.characterMode !== "off"),
+            mascotConfig: { ...defaultMascotConfig, ...cur.mascotConfig, ...patch },
+          }), false, true)} />
 
         <SubRow label={t.mascotScale} open={hasMascot}>
           <Slider label={t.mascotScale} min={65} max={150} unit="%" value={tuning.scale}
@@ -624,7 +615,7 @@ export function SeasonsSection({ t, onDockConfigSynced, onSeasonVisualChange, fl
           ["snowballRoll", t.mascotRoll],
           ["sleighFlights", t.mascotFlights],
         ] as const).map(([key, label]) => (
-          <SubRow key={key} label={label} open={active.mascot === "santa"}>
+          <SubRow key={key} label={label} open={actor === "santa"}>
             <Toggle label={label} checked={tuning[key]} onChange={(value) => updateMascot({ [key]: value })} />
           </SubRow>
         ))}
@@ -632,7 +623,7 @@ export function SeasonsSection({ t, onDockConfigSynced, onSeasonVisualChange, fl
         <SubRow
           label={t.seasonsInteractiveSnowballs}
           hint={t.seasonsInteractiveSnowballsHint}
-          open={active.mascot === "santa"}
+          open={actor === "santa"}
         >
           <Toggle
             label={t.seasonsInteractiveSnowballs}

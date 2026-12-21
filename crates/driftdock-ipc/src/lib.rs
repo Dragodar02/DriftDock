@@ -501,7 +501,7 @@ impl DriftDockSettings {
         }
         self.fx_enabled = preset.id != "off"
             && (preset.particle_mode != ParticleMode::None
-                || preset.mascot != MascotKind::None
+                || self.mascot_config.resolve(preset.mascot, 0) != MascotKind::None
                 || preset.garland
                 || preset.aurora
                 || preset.countdown);
