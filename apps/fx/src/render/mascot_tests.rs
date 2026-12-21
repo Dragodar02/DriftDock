@@ -114,11 +114,15 @@ fn check_effects(side: u32) -> Result<()> {
         capture("roll", &render(&ball, [7.0, 0.0], 0.5)?);
         capture("hidden", &render(&ball, [-7.0, 0.0], 0.5)?);
         capture("pop", &render(&ball, [-7.0, 1.0], 1.0)?);
-        for angle in [0.0, -7.0, 12.5] {
+        for angle in [0.0, -7.0, 7.0, 12.5] {
             let frame = render(&ball, [angle, 0.0], 0.5)?;
             let row = &frame[center * 4..(center + width) * 4];
             let diameter = row.chunks_exact(4).filter(|pixel| pixel[3] > 128).count();
             assert!((width * 60 / 96..=width * 83 / 96).contains(&diameter), "diameter {diameter} at {angle} radians");
+            if angle == 7.0 {
+                let rim = row.chunks_exact(4).find(|pixel| pixel[3] >= 220).unwrap();
+                assert!(rim[0] < 180 && rim[2] > rim[0] + 30, "icy rim lost contrast: {rim:?}");
+            }
         }
         let frost = render(&halo, [0.8, 0.8], 107.0)?;
         let blossom = render(&halo, [0.8, 0.8], 407.0)?;
@@ -128,7 +132,9 @@ fn check_effects(side: u32) -> Result<()> {
             for (index, pixel) in frame.chunks_exact(4).enumerate() {
                 let x = index % width;
                 let y = index / width;
-                if x == 0 || y == 0 || x == width - 1 || y == width - 1 {
+                let dx = (x as f32 + 0.5) / side as f32 - 0.5;
+                let dy = (y as f32 + 0.5) / side as f32 - 0.5;
+                if dx * dx + dy * dy >= 0.48 * 0.48 {
                     assert_eq!(pixel, [0; 4], "visible aura edge at {x},{y}");
                 }
             }

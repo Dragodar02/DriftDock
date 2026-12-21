@@ -1573,8 +1573,9 @@ float4 santaAuraFragment(SignOut i) : SV_Target {
     // Quad local coords centered at (0,0) in [-1, 1]
     float2 p = float2((i.uv.x - 0.5) * 2.0, (0.5 - i.uv.y) * 2.0);
     float r2 = dot(p, p);
-    float edgeFade = smoothstep(1.0, 0.58, length(p));
-    if (edgeFade <= 0.002) discard;
+    // Leave a transparent gutter even when a star drifts across the outer ring.
+    if (r2 >= 0.96 * 0.96) discard;
+    float edgeFade = 1.0 - smoothstep(0.58, 0.96, sqrt(r2));
 
     // Soft airy radial halo tinted to the chosen mascot aura style
     float halo = exp(-r2 * (3.1 - burst * 0.9)) * (0.13 + burst * 0.14) * intensity;
@@ -1660,7 +1661,7 @@ float4 snowballFragment(SignOut i) : SV_Target {
 
     // 1. Soft grounding shadow right beneath the rolling ball on the dock
     float2 shD = float2(p.x / 0.86, (p.y + 0.96) / 0.20);
-    float sh = exp(-dot(shD, shD) * 2.2) * 0.34;
+    float sh = exp(-dot(shD, shD) * 2.2) * 0.43;
     outA = max(outA, sh);
 
     // 2. Cute Santa hat tip + white pom-pom & tiny black boots sticking out of the rolling snowball!
@@ -1671,11 +1672,12 @@ float4 snowballFragment(SignOut i) : SV_Target {
     if (hp.y > -0.10 && hp.y < 0.34) {
         float halfW = lerp(0.22, 0.02, saturate((hp.y + 0.05) / 0.34));
         float dx = abs(hp.x - sin(hp.y * 5.0) * 0.05);
-        hatMask = smoothstep(halfW + 0.03, halfW - 0.02, dx) * smoothstep(-0.10, 0.0, hp.y) * smoothstep(0.34, 0.26, hp.y);
+        hatMask = (1.0 - smoothstep(halfW - 0.02, halfW + 0.03, dx))
+                * smoothstep(-0.10, 0.0, hp.y) * (1.0 - smoothstep(0.26, 0.34, hp.y));
         hatCol = lerp(float3(0.68, 0.10, 0.14), float3(0.95, 0.22, 0.24), saturate(0.5 - p.x * 0.4 + p.y * 0.4));
     }
     // Fluffy white pom-pom at tip of hat
-    float pom = smoothstep(0.115, 0.075, length(q - float2(0.04, 1.18)));
+    float pom = 1.0 - smoothstep(0.075, 0.115, length(q - float2(0.04, 1.18)));
     if (hatMask > 0.01) {
         outRgb = lerp(outRgb, hatCol, hatMask);
         outA = max(outA, hatMask);
@@ -1691,10 +1693,10 @@ float4 snowballFragment(SignOut i) : SV_Target {
     for (int b = 0; b < 2; b++) {
         float bx = (b == 0) ? -0.17 : 0.17;
         float2 bp = q - float2(bx, -0.98);
-        float boot = smoothstep(1.05, 0.80, length(bp / float2(0.11, 0.16)));
-        float toe = smoothstep(1.05, 0.80, length((bp - float2(bx * 0.35, -0.09)) / float2(0.12, 0.08)));
+        float boot = 1.0 - smoothstep(0.80, 1.05, length(bp / float2(0.11, 0.16)));
+        float toe = 1.0 - smoothstep(0.80, 1.05, length((bp - float2(bx * 0.35, -0.09)) / float2(0.12, 0.08)));
         float bMask = max(boot, toe);
-        float cuff = smoothstep(1.05, 0.78, length((bp - float2(0.0, 0.09)) / float2(0.125, 0.065)));
+        float cuff = 1.0 - smoothstep(0.78, 1.05, length((bp - float2(0.0, 0.09)) / float2(0.125, 0.065)));
         if (bMask > 0.01) {
             float3 bCol = lerp(float3(0.11, 0.12, 0.16), float3(0.26, 0.28, 0.35), saturate(0.5 - p.x * 0.3 + p.y * 0.3));
             outRgb = lerp(outRgb, bCol, bMask);
@@ -1707,13 +1709,13 @@ float4 snowballFragment(SignOut i) : SV_Target {
     }
 
     // 3. Organic lumpy rolling snow sphere silhouette
-    float angQ = atan2(q.y, q.x);
+    float angQ = dot(q, q) > 0.0 ? atan2(q.y, q.x) : 0.0;
     float lumps = 0.038 * sin(3.0 * angQ + 0.6)
                 + 0.024 * sin(5.0 * angQ + 1.9)
                 + 0.015 * sin(8.0 * angQ - 0.7);
     float ballR = (0.94 + lumps * (0.65 + 0.55 * growth)) * (1.0 + crack * 0.06 * sin(time * 42.0));
     float dist = length(p);
-    float ballA = smoothstep(ballR + 0.045, ballR - 0.035, dist);
+    float ballA = 1.0 - smoothstep(ballR - 0.035, ballR + 0.045, dist);
 
     if (ballA > 0.004) {
         float2 np = p / max(ballR, 0.1);
@@ -1747,14 +1749,17 @@ float4 snowballFragment(SignOut i) : SV_Target {
 
         // Pre-pop glowing icy fracture cracks spiderwebbing across the swollen ball right before BOOM!
         if (crack > 0.01) {
-            float cAng = atan2(q.y, q.x);
-            float ray = abs(sin(cAng * 3.0 + sin(dist * 7.0) * 0.45));
-            float lineMask = smoothstep(0.09 + crack * 0.05, 0.015, ray) * smoothstep(0.95, 0.15, dist / max(ballR, 0.1));
+            float ray = abs(sin(angQ * 3.0 + sin(dist * 7.0) * 0.45));
+            float lineMask = (1.0 - smoothstep(0.015, 0.09 + crack * 0.05, ray))
+                           * (1.0 - smoothstep(0.15, 0.95, dist / max(ballR, 0.1)));
             float glowBoost = crack * (0.28 + 0.25 * sin(time * 36.0));
             col = lerp(col, float3(0.68, 0.95, 1.0), lineMask * crack * 0.95);
             col += float3(0.32, 0.62, 0.85) * glowBoost * 0.45;
         }
 
+        // Keep the icy silhouette visible against pale wallpaper, even at peak glow.
+        float rim = smoothstep(0.83, 1.0, dist / ballR);
+        col = lerp(col, float3(0.38, 0.54, 0.76), rim * 0.72);
         col *= lerp(float3(1.0, 1.0, 1.0), light.rgb, 0.30);
         outRgb = lerp(outRgb, col, ballA);
         outA = max(outA, ballA);

@@ -1383,13 +1383,14 @@ impl Santa {
                     self.x = (self.x + *vx * dt).clamp(min_x, max_x);
                     frame = if *wave && !*flip && u < 0.25 { F_SURF } else { F_JUMP };
                     hop_y = 4.0 * u * (1.0 - u) * *height;
-                    sx = 0.89 + 0.11 * (u - 0.5).abs() * 2.0;
-                    sy = 1.13 - 0.13 * (u - 0.5).abs() * 2.0;
                     if *flip {
-                        let su = u * u * (3.0 - 2.0 * u);
-                        angle = su * TAU * self.dir;
-                    } else if *wave {
-                        angle = (u * PI).sin() * 0.16 * self.dir;
+                        angle = smoothstep01(u) * TAU * self.dir;
+                    } else {
+                        sx = 0.89 + 0.11 * (u - 0.5).abs() * 2.0;
+                        sy = 1.13 - 0.13 * (u - 0.5).abs() * 2.0;
+                        if *wave {
+                            angle = (u * PI).sin() * 0.16 * self.dir;
+                        }
                     }
                 } else if t < *crouch + *air + *land {
                     let u = (t - *crouch - *air) / *land;
@@ -2079,8 +2080,6 @@ impl Santa {
                         frame = F_JUMP;
                         hop_y = 4.0 * u * (1.0 - u) * 76.0;
                         angle = u * TAU * self.dir;
-                        sx = 0.90 + 0.12 * (u - 0.5).abs() * 2.0;
-                        sy = 1.12 - 0.12 * (u - 0.5).abs() * 2.0;
                     } else {
                         is_scene = true;
                         frame = SC_SANTA_SURPRISED;
@@ -3614,6 +3613,31 @@ mod tests {
         }
         assert!(saw_reaction, "Santa must dodge or react to incoming snowball");
         assert!(saw_revenge_throw, "Santa must hurl a revenge snowball back toward cursor");
+    }
+
+    #[test]
+    fn rotations_keep_the_jump_atlas_aspect_ratio() {
+        let mut santa = Santa::new(505);
+        let dock = Some(DockZone { left: 200.0, right: 2300.0, top: 70.0 });
+        for scale in [0.65, 1.0, 1.5] {
+            santa.set_tuning(MascotTuning { scale, ..Default::default() });
+            let step = |s: &mut Santa| s.step(1.0 / 60.0, 2560.0, 1440.0, dock, None, [0.0; 4], None, 15, false);
+            step(&mut santa);
+            let flip = Action::Jump {
+                elapsed: 0.0, crouch: 0.1, air: 0.54, land: 0.1, height: 50.0, vx: 0.0, flip: true, wave: false, landed: false,
+            };
+            for action in [flip, santa.start_snowball_roll(3, 0.0)] {
+                santa.action = action;
+                let mut spinning = 0;
+                for _ in 0..40 {
+                    if let Some(draw) = step(&mut santa).santa.filter(|draw| draw.frame == F_JUMP) {
+                        spinning += 1;
+                        assert!((draw.width / draw.height - FRAME_W as f32 / FRAME_H as f32).abs() < 0.001);
+                    }
+                }
+                assert!(spinning >= 30);
+            }
+        }
     }
 
     #[test]
