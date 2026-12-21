@@ -8,7 +8,7 @@ import hedgehog from "../../fx/src/hedgehog_atlas.bin?url";
 import bee from "../../fx/src/bee_atlas.bin?url";
 import chameleon from "../../fx/src/chameleon_atlas.bin?url";
 import ghost from "../../fx/src/ghost_atlas.bin?url";
-import frog from "../../fx/src/frog_atlas.bin?url";
+import frog from "../../fx/src/seasonal_mascot/frog_motion.bin?url";
 
 const atlases = { santa, fox, cat, penguin, hedgehog, bee, chameleon, ghost, frog };
 const sheets = new Map<string, Promise<ImageData>>();

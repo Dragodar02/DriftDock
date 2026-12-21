@@ -496,7 +496,7 @@ impl Gpu {
             let bee_atlas=upload_seasonal(seasonal_mascot::bee::ATLAS)?;
             let chameleon_atlas=upload_seasonal(seasonal_mascot::chameleon::ATLAS)?;
             let ghost_atlas=upload_seasonal(seasonal_mascot::ghost::ATLAS)?;
-            let frog_atlas = upload_seasonal(seasonal_mascot::FROG_ATLAS_RGBA)?;
+            let frog_atlas = upload_seasonal(include_bytes!("seasonal_mascot/frog_motion.bin"))?;
 
             let uniforms = dynamic_buffer(&device, size_of::<Uniforms>(), D3D11_BIND_CONSTANT_BUFFER)?;
             let placement = dynamic_buffer(&device, size_of::<Placement>(), D3D11_BIND_CONSTANT_BUFFER)?;

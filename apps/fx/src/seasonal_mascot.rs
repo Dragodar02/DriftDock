@@ -57,6 +57,7 @@ pub struct SeasonalMascotOut {
 pub fn style(kind:MascotKind)->u32 {
     match kind {
         MascotKind::Fox=>1,
+        MascotKind::Frog=>2,
         _=>0,
     }
 }
