@@ -670,7 +670,7 @@ impl Screen {
             self.seasonal_mascot.force=preview;
             let m=self.monitor.rect;
             let mut active=RECT::default();
-            let edge=if self.fx_features.mascot==MascotKind::Chameleon && unsafe{GetWindowRect(GetForegroundWindow(),&mut active)}.is_ok(){
+            let edge=if matches!(self.fx_features.mascot,MascotKind::Chameleon|MascotKind::Bee) && unsafe{GetWindowRect(GetForegroundWindow(),&mut active)}.is_ok(){
                 let a=(active.left-m.left)as f32*size[0]/(m.right-m.left)as f32;
                 let b=(active.right-m.left)as f32*size[0]/(m.right-m.left)as f32;
                 if (a-x).abs()<(b-x).abs(){a}else{b}

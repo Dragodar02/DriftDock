@@ -25,7 +25,7 @@ pub fn draw(s: &mut Scene, i: usize) {
             s.body.y = mix(y, s.target.1 + beat(t, 4.) * 31. * k, p);
         }
         2 => {
-            let a = s.view.size[0] * 0.72;
+            let a = s.view.window_edge;
             s.layer(Glass, a, y + 32. * k, 12., 96., 0., p, false);
             s.body.x = mix(x, a - 19. * k, 1. - (2. * t - 1.).abs());
             s.body.y += k * p * 62.;

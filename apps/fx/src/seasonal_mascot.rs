@@ -437,7 +437,9 @@ impl SeasonalMascot {
             left: min_x,
             right: max_x,
             scale,
-            target: self.target,
+            target: if matches!((kind,self.mood),(MascotKind::Bee,Mood::Scene(1))|(MascotKind::Hedgehog,Mood::Scene(7))) {
+                cursor.unwrap_or(self.target)
+            } else { self.target },
             particle: self.particle,
             body: draw,
             alpha: 1.,
