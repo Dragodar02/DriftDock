@@ -10,7 +10,8 @@ pub struct View {
     pub dock: bool,
     pub particle: Option<(f32, f32)>,
     pub ceiling: f32,
-    pub monitor:[i32;4],pub window_edge:f32,
+    pub monitor: [i32; 4],
+    pub window_edge: f32,
 }
 impl View {
     pub fn position(&self, (x, y): (f32, f32)) -> (f32, f32) {
@@ -96,7 +97,8 @@ pub struct Scene {
     pub alpha: f32,
     pub back: Layers,
     pub front: Layers,
-    pub uk: bool, pub tint:u32,
+    pub uk: bool,
+    pub tint: u32,
 }
 impl Scene {
     pub fn edge(&self) -> f32 {

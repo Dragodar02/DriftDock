@@ -1,15 +1,15 @@
 //! Interactive seasonal pixel-art mascots for Autumn (Ginger Fox), Spring (Sakura Cat),
 //! and Summer (Umbrella Frog) — rendered on the same GPU sprite pipeline as Santa.
 
-mod cat;
-pub mod penguin;
-pub mod hedgehog;
 pub mod bee;
+mod cat;
 pub mod chameleon;
-pub mod ghost;
 pub mod demo;
 mod fox;
 mod frog;
+pub mod ghost;
+pub mod hedgehog;
+pub mod penguin;
 pub mod planner;
 pub mod props;
 mod scene;
@@ -60,8 +60,9 @@ pub struct SeasonalMascot {
     pub force: Option<usize>,
     kind: MascotKind,
     bag: Bag,
-    tint:u32,
-    apples:u8, deposited:bool,
+    tint: u32,
+    apples: u8,
+    deposited: bool,
     duration: f32,
     start: f32,
     target: (f32, f32),
@@ -101,8 +102,9 @@ impl SeasonalMascot {
             force: None,
             kind: MascotKind::None,
             bag: Bag::default(),
-            tint:0,
-            apples:0, deposited:false,
+            tint: 0,
+            apples: 0,
+            deposited: false,
             duration: 4.5,
             start: 0.,
             target: (0., 0.),
@@ -173,8 +175,8 @@ impl SeasonalMascot {
         music_playing: bool,
         input: SantaInput,
     ) -> SeasonalMascotOut {
-        let classic=matches!(kind, MascotKind::Fox | MascotKind::Cat | MascotKind::Frog);
-        if matches!(kind,MascotKind::None|MascotKind::Santa) {
+        let classic = matches!(kind, MascotKind::Fox | MascotKind::Cat | MascotKind::Frog);
+        if matches!(kind, MascotKind::None | MascotKind::Santa) {
             return SeasonalMascotOut::default();
         }
         if self.kind != kind {
@@ -318,7 +320,9 @@ impl SeasonalMascot {
                 self.duration = mix(s.min, s.max, self.next_f32());
                 self.mood_timer = self.duration;
                 self.start = self.x;
-                if kind==MascotKind::Chameleon && i==0{self.tint=chameleon::sample(self.view,self.x,zone.top);}
+                if kind == MascotKind::Chameleon && i == 0 {
+                    self.tint = chameleon::sample(self.view, self.x, zone.top);
+                }
                 self.particle = self.view.particle.map(|p| self.view.local(p));
                 self.target = cursor.unwrap_or((self.x + 80., zone.top));
                 self.mood = match i {
@@ -439,30 +443,36 @@ impl SeasonalMascot {
             alpha: 1.,
             back: Layers::default(),
             front: Layers::default(),
-            uk: self.options.ukrainian, tint:self.tint,
+            uk: self.options.ukrainian,
+            tint: self.tint,
         };
-        if kind==MascotKind::Hedgehog {
-            if matches!(self.mood,Mood::Scene(8)) && scene.t>=0.95 && !self.deposited{
-                self.apples=(self.apples+1).min(8);self.deposited=true;
+        if kind == MascotKind::Hedgehog {
+            if matches!(self.mood, Mood::Scene(8)) && scene.t >= 0.95 && !self.deposited {
+                self.apples = (self.apples + 1).min(8);
+                self.deposited = true;
             }
-            if !matches!(self.mood,Mood::Scene(8))||scene.t<0.5{self.deposited=false;}
+            if !matches!(self.mood, Mood::Scene(8)) || scene.t < 0.5 {
+                self.deposited = false;
+            }
             for a in 0..self.apples {
-                scene.prop(props::Prop::Apple, min_x + (a%4) as f32*14.*scale, zone.top+(a/4) as f32*14.*scale,17.,18.);
+                scene.prop(props::Prop::Apple, min_x + (a % 4) as f32 * 14. * scale, zone.top + (a / 4) as f32 * 14. * scale, 17., 18.);
             }
         }
         if let Mood::Scene(i) = self.mood {
             scene.body.x = scene.x;
             scene.body.y = scene.y;
-            if !classic {scene.body.frame=(self.anim*5.) as u32%8;}
+            if !classic {
+                scene.body.frame = (self.anim * 5.) as u32 % 8;
+            }
             match kind {
                 MascotKind::Fox => fox::draw(&mut scene, i),
                 MascotKind::Frog => frog::draw(&mut scene, i),
                 MascotKind::Cat => cat::draw(&mut scene, i),
-                MascotKind::Penguin=>penguin::draw(&mut scene,i),
-                MascotKind::Hedgehog=>hedgehog::draw(&mut scene,i),
-                MascotKind::Bee=>bee::draw(&mut scene,i),
-                MascotKind::Chameleon=>chameleon::draw(&mut scene,i),
-                MascotKind::Ghost=>ghost::draw(&mut scene,i),
+                MascotKind::Penguin => penguin::draw(&mut scene, i),
+                MascotKind::Hedgehog => hedgehog::draw(&mut scene, i),
+                MascotKind::Bee => bee::draw(&mut scene, i),
+                MascotKind::Chameleon => chameleon::draw(&mut scene, i),
+                MascotKind::Ghost => ghost::draw(&mut scene, i),
                 _ => {}
             }
             self.x = scene.body.x.clamp(min_x, max_x);

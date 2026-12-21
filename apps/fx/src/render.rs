@@ -39,6 +39,7 @@ use crate::seasonal_mascot;
 mod picture;
 #[cfg(test)]
 mod mascot_tests;
+pub mod skill_probe;
 
 pub use picture::{Lying, Painting};
 
@@ -1222,28 +1223,7 @@ impl Surface {
                     context.PSSetShader(&gpu.santa_fragment, None);
                 }
                 if let Some((kind,layers))=seasonal_draw {
-                    for layer in layers.items.into_iter().flatten(){
-                    let s=layer.sprite;
-                    let atlas = if !layer.actor{&gpu.prop_atlas}else{match kind {
-                        MascotKind::Fox => &gpu.fox_atlas,
-                        MascotKind::Cat => &gpu.cat_atlas,
-                        MascotKind::Penguin => &gpu.penguin_atlas,
-                        MascotKind::Hedgehog => &gpu.hedgehog_atlas,
-                        MascotKind::Bee => &gpu.bee_atlas,
-                        MascotKind::Chameleon => &gpu.chameleon_atlas,
-                        MascotKind::Ghost => &gpu.ghost_atlas,
-                        MascotKind::Frog => &gpu.frog_atlas,
-                        _ => &gpu.santa_atlas,
-                    }};
-                    let count=if layer.actor{seasonal_mascot::SEASONAL_FRAME_COUNT}else{seasonal_mascot::props::COUNT} as f32;
-                    let u0=s.frame as f32/count;
-                    let u1=(s.frame+1) as f32/count;
-                    let span = if s.flip_x { [u1, u0] } else { [u0, u1] };
-                    let placement = Placement { anchor: [s.x, s.y], size: [s.width, s.height], angle: s.angle, ground: 1.-layer.alpha, padding: span };
-                    gpu.write(&gpu.placement, &placement)?;
-                    context.PSSetShaderResources(1, Some(&[Some(atlas.clone())]));
-                    context.Draw(4, 0);
-                    }
+                    skill_probe::draw_layers(gpu,kind,layers)?;
                 }
                 if let Some(sc) = scene_draw {
                     let u0 = sc.frame as f32 / santa::SCENES_FRAME_COUNT as f32;
