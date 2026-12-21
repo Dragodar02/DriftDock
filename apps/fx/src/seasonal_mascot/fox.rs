@@ -7,7 +7,7 @@ pub fn draw(s: &mut Scene, i: usize) {
         5 => {
             let dig = phase(t, 0., 0.27);
             let dive = ease(phase(t, 0.25, 0.38));
-            let rise = ease(phase(t, 0.47, 0.63));
+            let rise = ease(phase(t, 0.45, 0.57));
             let fall = phase(t, 0.71, 0.91);
             if t < 0.44 {
                 s.layer(Hole, x, y - 5. * k, 66. * dig, 16. * dig, 0., 1. - phase(t, 0.36, 0.44), false);
@@ -19,7 +19,7 @@ pub fn draw(s: &mut Scene, i: usize) {
                 if t < 0.3 {
                     s.burst(Dirt, x - 9. * k, y, (t * 14.).fract(), 44.);
                 }
-            } else if t < 0.47 {
+            } else if t < 0.45 {
                 s.alpha = 0.;
             } else {
                 let apex = (s.view.ceiling - 56. * k).max(y);
@@ -27,7 +27,9 @@ pub fn draw(s: &mut Scene, i: usize) {
                 let px = mix((cx + 125. * k).min(s.view.size[0] - 30. * k), cx, ease(fall));
                 let py = mix(apex, cy, fall * fall);
                 (s.body.x, s.body.y) = s.view.local((px, py));
-                s.body.height *= rise;
+                // Slide a full-size, upside-down face past the top clip plane.
+                // Keep its proportions while the ears and snout appear.
+                s.body.angle = std::f32::consts::PI * (1.-ease(phase(t,0.58,0.71)));
                 s.body.y += (1. - rise) * 52. * k;
                 s.body.flip_x = t < 0.57 || (0.63..0.69).contains(&t);
                 s.body.frame = if t < 0.71 {

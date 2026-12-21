@@ -7,17 +7,21 @@ use crate::{
 pub(super) fn draw_layers(gpu: &Gpu, kind: MascotKind, layers: Layers) -> Result<()> {
     let context = &gpu.context;
     unsafe {
-        if let Some([style,clock,x,y,floor,k,opacity])=layers.effect {
-            context.PSSetShader(&gpu.season_fx,None);
-            for (w,h,cy,mode,alpha) in [
-                (69.,13.,floor,-1.,opacity*(1.-(y-floor).abs()/(88.*k)).clamp(0.,1.)),
-                (114.,114.,y+28.*k,style,opacity)] {
-                if alpha<=0.01 {continue;}
-                let placement=Placement{anchor:[x,cy-h*k*0.5],size:[w*k,h*k],angle:0.,ground:mode,padding:[clock,alpha]};
-                gpu.write(&gpu.placement,&placement)?;
-                context.Draw(4,0);
+        if let Some([style, clock, x, y, floor, k, opacity]) = layers.effect {
+            context.PSSetShader(&gpu.season_fx, None);
+            for (w, h, cy, mode, alpha) in [
+                (69., 13., floor, -1., opacity.abs() * (1. - (y - floor).abs() / (88. * k)).clamp(0., 1.)),
+                (114., 114., y + 28. * k, style, opacity),
+            ] {
+                if alpha <= 0.01 {
+                    continue;
+                }
+                let placement =
+                    Placement { anchor: [x, cy - h * k * 0.5], size: [w * k, h * k], angle: 0., ground: mode, padding: [clock, alpha] };
+                gpu.write(&gpu.placement, &placement)?;
+                context.Draw(4, 0);
             }
-            context.PSSetShader(&gpu.santa_fragment,None);
+            context.PSSetShader(&gpu.santa_fragment, None);
         }
         for layer in layers.items.into_iter().flatten() {
             let s = layer.sprite;
@@ -36,18 +40,39 @@ pub(super) fn draw_layers(gpu: &Gpu, kind: MascotKind, layers: Layers) -> Result
                     _ => &gpu.santa_atlas,
                 }
             };
-            let count = if layer.actor && layers.effect.is_some() {132} else if layer.actor { seasonal_mascot::SEASONAL_FRAME_COUNT } else { seasonal_mascot::props::COUNT } as f32;
+            let count = if layer.actor && layers.effect.is_some() {
+                132
+            } else if layer.actor {
+                seasonal_mascot::SEASONAL_FRAME_COUNT
+            } else {
+                seasonal_mascot::props::COUNT
+            } as f32;
             let u0 = s.frame as f32 / count;
             let u1 = (s.frame + 1) as f32 / count;
             let span = if s.flip_x { [u1, u0] } else { [u0, u1] };
-            let tint=layer.actor && s.frame<122 && layers.tint_mix>=10.;
-            if tint{context.PSSetShader(&gpu.season_fx,None);}
-            let placement =
-                Placement { anchor: [s.x, s.y], size: [s.width, s.height], angle: s.angle, ground: if tint{layers.tint_mix}else{1. - layer.alpha}, padding: span };
+            let tint = layer.actor && s.frame < 122 && (layers.tint_mix >= 10. || layers.reveal < 1.);
+            if tint {
+                context.PSSetShader(&gpu.season_fx, None);
+            }
+            let placement = Placement {
+                anchor: [s.x, s.y],
+                size: [s.width, s.height],
+                angle: s.angle,
+                ground: if tint && layers.reveal < 1. {
+                    20. + layers.reveal
+                } else if tint {
+                    layers.tint_mix
+                } else {
+                    1. - layer.alpha
+                },
+                padding: span,
+            };
             gpu.write(&gpu.placement, &placement)?;
             context.PSSetShaderResources(1, Some(&[Some(atlas.clone())]));
             context.Draw(4, 0);
-            if tint{context.PSSetShader(&gpu.santa_fragment,None);}
+            if tint {
+                context.PSSetShader(&gpu.santa_fragment, None);
+            }
         }
     }
     Ok(())
@@ -97,11 +122,46 @@ pub fn run() -> Result<()> {
         data.light = [1.; 4];
         data.scale = 1.;
         gpu.write(&gpu.uniforms, &data)?;
+        if std::env::args().any(|a| a == "--profile-scenes") {
+            use std::time::{Duration, Instant};
+            let mut m = SeasonalMascot::new(73);
+            m.view = View { size: data.view_size, ceiling: 480., dock: true, rain: true, window_edge: 132., ..Default::default() };
+            let start = Instant::now();
+            let ready = root.join("active");
+            std::fs::write(&ready, b"60").map_err(|_| Error::empty())?;
+            let mut frames = 0;
+            for &kind in &[
+                MascotKind::Fox,
+                MascotKind::Frog,
+                MascotKind::Cat,
+                MascotKind::Penguin,
+                MascotKind::Bee,
+                MascotKind::Hedgehog,
+                MascotKind::Chameleon,
+                MascotKind::Ghost,
+            ] {
+                m.force = Some(5);
+                for _ in 0..300 {
+                    let out = m.step(
+                        kind,
+                        1. / 60.,
+                        Some(DockZone { left: 100., right: 700., top: 68. }),
+                        [0.; 4],
+                        Some((550., 170.)),
+                        true,
+                        SantaInput::default(),
+                    );
+                    ctx.ClearRenderTargetView(&view, &[0.; 4]);
+                    draw_layers(&gpu, kind, out.layers)?;
+                    ctx.Flush();
+                    frames += 1;
+                    std::thread::sleep(Duration::from_secs_f64(frames as f64 / 60.).saturating_sub(start.elapsed()));
+                }
+            }
+            return Ok(());
+        }
         let mut pixels = vec![0u8; 800 * 480 * 4];
-        for &kind in driftdock_ipc::CHARACTERS
-            .iter()
-            .filter(|&&k| k != MascotKind::Santa)
-        {
+        for &kind in driftdock_ipc::CHARACTERS.iter().filter(|&&k| k != MascotKind::Santa) {
             let dir = root.join(format!("{kind:?}"));
             std::fs::create_dir(&dir).map_err(|_| Error::empty())?;
             for (i, spec) in skills(kind).iter().enumerate() {
