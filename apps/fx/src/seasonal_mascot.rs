@@ -61,6 +61,7 @@ pub fn style(kind:MascotKind)->u32 {
         MascotKind::Cat=>3,
         MascotKind::Penguin=>4,
         MascotKind::Bee=>5,
+        MascotKind::Hedgehog=>6,
         _=>0,
     }
 }
