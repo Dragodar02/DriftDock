@@ -93,15 +93,20 @@ fn check_effects(side: u32) -> Result<()> {
         let constants = [Some(uniforms.clone()), Some(placement.clone())];
         ctx.VSSetConstantBuffers(0, Some(&constants));
         ctx.PSSetConstantBuffers(0, Some(&constants));
-        let mut mapped = D3D11_MAPPED_SUBRESOURCE::default();
-        ctx.Map(&uniforms, 0, D3D11_MAP_WRITE_DISCARD, 0, Some(&mut mapped))?;
+        let update = |data: Uniforms| -> Result<()> {
+            let mut mapped = D3D11_MAPPED_SUBRESOURCE::default();
+            ctx.Map(&uniforms, 0, D3D11_MAP_WRITE_DISCARD, 0, Some(&mut mapped))?;
+            mapped.pData.cast::<Uniforms>().write(data);
+            ctx.Unmap(&uniforms, 0);
+            Ok(())
+        };
         // Uniforms is a repr(C) block of numbers and arrays only.
         let mut data: Uniforms = std::mem::zeroed();
         data.view_size = [96.0; 2];
         data.scale = side as f32 / 96.0;
+        data.snowball_opacity = 1.0;
         data.light = [1.0; 4];
-        mapped.pData.cast::<Uniforms>().write(data);
-        ctx.Unmap(&uniforms, 0);
+        update(data)?;
 
         let render = |shader: &ID3D11PixelShader, span, ground| -> Result<Vec<u8>> {
             let mut mapped = D3D11_MAPPED_SUBRESOURCE::default();
@@ -166,10 +171,13 @@ fn check_effects(side: u32) -> Result<()> {
                 }
             }
         }
+        data.snowball_opacity = 0.5;
+        update(data)?;
+        let half = render(&ball, [7.0, 0.0], 0.5)?;
+        assert!((127..=128).contains(&half[(center + width / 2) * 4 + 3]));
+        data.snowball_opacity = 1.0;
         data.debug_quads = 1.0;
-        ctx.Map(&uniforms, 0, D3D11_MAP_WRITE_DISCARD, 0, Some(&mut mapped))?;
-        mapped.pData.cast::<Uniforms>().write(data);
-        ctx.Unmap(&uniforms, 0);
+        update(data)?;
         let outlined = render(&halo, [0.8, 0.8], 107.0)?;
         assert_eq!(&outlined[..4], &[255, 0, 255, 255]);
         let outlined_ball = render(&ball, [7.0, 0.0], 0.5)?;

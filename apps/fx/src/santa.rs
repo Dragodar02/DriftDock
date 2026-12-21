@@ -283,6 +283,7 @@ pub struct SnowballDraw {
     pub x: f32,
     pub y: f32,
     pub diameter: f32,
+    pub opacity: f32,
     pub roll_angle: f32,
     pub crack: f32,
     pub growth: f32,
@@ -2007,7 +2008,8 @@ impl Santa {
                 } else if *stage == 1 {
                     // Stage 1: Curled inside giant rolling snowball, scooping up settled dock snow & growing!
                     *elapsed += dt;
-                    hide_santa = true;
+                    let curl = smoothstep01(*elapsed / 0.18);
+                    hide_santa = curl >= 1.0;
                     grounded = false;
                     *speed = (*speed - dt * 16.0).max(210.0);
                     let (lo, hi) = inset_span(min_x, max_x, 28.0);
@@ -2024,16 +2026,22 @@ impl Santa {
                         ev.trail = Some((self.x - self.dir * (*radius * scale * 0.72), ground_y + *radius * scale * 0.45, 0.85));
                     }
                     let growth = ((*radius - 27.0) / 31.0).clamp(0.0, 1.0);
+                    // Tuck in at the same aspect ratio as the jumping sprite.
+                    frame = F_JUMP;
+                    sx = 1.0 + (2.0 * *radius / BASE_H - 1.0) * curl;
+                    sy = sx;
+                    angle = -self.dir * 0.21 * (1.0 - curl) + *roll_angle * curl;
                     snowball_draw = Some(SnowballDraw {
                         x: self.x,
                         y: ground_y - 4.0,
-                        diameter: *radius * 2.0 * scale,
+                        diameter: (BASE_H + (*radius * 2.0 - BASE_H) * curl) * scale,
+                        opacity: curl,
                         roll_angle: *roll_angle,
                         crack: 0.0,
                         growth,
                     });
                     let hit_edge = (self.dir > 0.0 && self.x >= max_x - 42.0) || (self.dir < 0.0 && self.x <= min_x + 42.0);
-                    if *elapsed >= *roll_dur || *radius >= 57.5 || hit_edge {
+                    if curl >= 1.0 && (*elapsed >= *roll_dur || *radius >= 57.5 || hit_edge) {
                         *stage = 2;
                         *elapsed = 0.0;
                     }
@@ -2047,7 +2055,7 @@ impl Santa {
                     let prev_x = self.x;
                     self.x = (prev_x + self.dir * *speed * dt).clamp(lo, hi);
                     *roll_angle -= (self.x - prev_x) / (*radius * scale).max(1.0);
-                    let crack = (*elapsed / 0.34).clamp(0.0, 1.0);
+                    let crack = smoothstep01(*elapsed / 0.34);
                     let swell = 1.0 + crack * 0.16 + (crack * PI * 6.0).sin().abs() * 0.04;
                     let growth = ((*radius - 27.0) / 31.0).clamp(0.0, 1.0);
                     trigger_star_burst = trigger_star_burst.max(0.75 + crack * 0.25);
@@ -2055,6 +2063,7 @@ impl Santa {
                         x: self.x,
                         y: ground_y - 4.0,
                         diameter: *radius * 2.0 * swell * scale,
+                        opacity: 1.0,
                         roll_angle: *roll_angle,
                         crack,
                         growth,
@@ -2079,14 +2088,28 @@ impl Santa {
                         grounded = false;
                         frame = F_JUMP;
                         hop_y = 4.0 * u * (1.0 - u) * 76.0;
-                        angle = u * TAU * self.dir;
+                        angle = smoothstep01(u) * TAU * self.dir;
+                        let emerge = smoothstep01(*elapsed / 0.16);
+                        if emerge < 1.0 {
+                            let swollen = *radius * 2.0 * 1.16;
+                            snowball_draw = Some(SnowballDraw {
+                                x: self.x,
+                                y: ground_y - 4.0,
+                                diameter: (swollen + (BASE_H - swollen) * emerge) * scale,
+                                opacity: 1.0 - emerge,
+                                roll_angle: *roll_angle,
+                                crack: 1.0,
+                                growth: ((*radius - 27.0) / 31.0).clamp(0.0, 1.0),
+                            });
+                        }
                     } else {
                         is_scene = true;
                         frame = SC_SANTA_SURPRISED;
                         let u = ((*elapsed - pop_air) / 0.56).clamp(0.0, 1.0);
                         angle = (u * PI * 4.0).sin() * 0.09 * (1.0 - u);
-                        sx = 1.0 + (1.0 - u) * 0.14;
-                        sy = 1.0 - (1.0 - u) * 0.11;
+                        let rebound = smoothstep01(u / 0.15) * (1.0 - smoothstep01(u));
+                        sx = 1.0 + rebound * 0.14;
+                        sy = 1.0 - rebound * 0.11;
                     }
                     if *elapsed >= pop_air + 0.56 {
                         finished_just_walked = Some(false);
@@ -2687,13 +2710,11 @@ impl Santa {
                     }
                 }
                 out.snowball = snowball_draw;
-                let (ax, ay, ah) = if let Some(sb) = snowball_draw {
-                    (sb.x, sb.y, sb.diameter.max(88.0))
-                } else if let Some(d) = draw {
-                    (d.x, d.y, d.height)
-                } else {
-                    (self.x, ground_y, BASE_H)
-                };
+                let (ax, mut ay, mut ah) = draw.map_or((self.x, ground_y, BASE_H), |d| (d.x, d.y, d.height));
+                if let Some(sb) = snowball_draw {
+                    ay += (sb.y - ay) * sb.opacity;
+                    ah += (sb.diameter.max(BASE_H * dock_scale) - ah) * sb.opacity;
+                }
                 out.aura = self.step_aura(dt, ax, ay, ah, false);
 
                 if self.speech.is_none() && self.speech_cooldown <= 0.0 && matches!(self.action, Action::Idle { .. } | Action::Walk { .. }) {
@@ -3637,6 +3658,36 @@ mod tests {
                 }
                 assert!(spinning >= 30);
             }
+        }
+    }
+
+    #[test]
+    fn roll_crossfades_without_skipping_the_curl_on_short_docks() {
+        for right in [300.0, 2300.0] {
+            let mut santa = Santa::new(505);
+            let dock = Some(DockZone { left: 200.0, right, top: 70.0 });
+            let step = |s: &mut Santa| s.step(1.0 / 60.0, 2560.0, 1440.0, dock, None, [0.0; 4], None, 15, false);
+            step(&mut santa);
+            santa.action = santa.start_snowball_roll(0, 160.0);
+            let mut previous = 0.0;
+            let mut full = false;
+            let mut pops = 0;
+            for _ in 0..360 {
+                let out = step(&mut santa);
+                let opacity = out.snowball.map_or(0.0, |ball| ball.opacity);
+                assert!((opacity - previous).abs() < 0.17);
+                if opacity > 0.0 && opacity < 1.0 {
+                    assert!(out.santa.is_some());
+                }
+                full |= opacity == 1.0;
+                pops += usize::from(out.events.snowball_pop.is_some());
+                previous = opacity;
+                if full && opacity == 0.0 {
+                    break;
+                }
+            }
+            assert!(full && previous == 0.0);
+            assert_eq!(pops, 1);
         }
     }
 

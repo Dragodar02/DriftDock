@@ -37,7 +37,8 @@ cbuffer Uniforms : register(b0) {
     // Santa's recent boot prints: (world_x, age_secs, dir_and_side, strength).
     float4 footprints[32];
     int footprintCount;
-    float3 fpPad;
+    float snowballOpacity;
+    float2 fpPad;
 };
 
 Buffer<float> heights : register(t0);
@@ -1359,7 +1360,8 @@ float4 santaFragment(SignOut i) : SV_Target {
     float4 color = picture.Sample(clamped, atlasUV);
     if (color.a <= 0.01) discard;
     color.rgb *= lerp(float3(1.0, 1.0, 1.0), light.rgb, 0.35);
-    return color;
+    // Only the rolling Santa sprite sets signGround to the incoming snow layer's opacity.
+    return color * (1.0 - signGround);
 }
 
 // Delicate festive fairy-light garland draping smoothly under the top MuelleMenuBar.
@@ -1764,5 +1766,5 @@ float4 snowballFragment(SignOut i) : SV_Target {
     }
 
     if (snow.a <= 0.004) discard;
-    return snow;
+    return snow * snowballOpacity;
 }

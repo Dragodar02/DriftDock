@@ -108,7 +108,8 @@ struct Uniforms {
     /// Santa's recent boot prints on the dock snow: [world_x, age_secs, dir_and_side, strength].
     footprints: [[f32; 4]; MAX_FOOTPRINTS],
     footprint_count: i32,
-    _fp_pad: [f32; 3],
+    snowball_opacity: f32,
+    _fp_pad: [f32; 2],
 }
 
 /// What the tree's shaders are given: see tree.hlsl.
@@ -922,7 +923,8 @@ impl Surface {
                 dock_rect: [0.0; 4],
                 footprints: [[0.0; 4]; MAX_FOOTPRINTS],
                 footprint_count: 0,
-                _fp_pad: [0.0; 3],
+                snowball_opacity: snowball_draw.map_or(0.0, |ball| ball.opacity),
+                _fp_pad: [0.0; 2],
             };
 
             // The pumpkins go down before the snow, so the drift they sit in covers their bottoms.
@@ -1149,7 +1151,9 @@ impl Surface {
                     let u0 = s.frame as f32 / santa::FRAME_COUNT as f32;
                     let u1 = (s.frame + 1) as f32 / santa::FRAME_COUNT as f32;
                     let span = if s.flip_x { [u1, u0] } else { [u0, u1] };
-                    let placement = Placement { anchor: [s.x, s.y], size: [s.width, s.height], angle: s.angle, ground: 0.0, padding: span };
+                    let placement = Placement {
+                        anchor: [s.x, s.y], size: [s.width, s.height], angle: s.angle, ground: uniforms.snowball_opacity, padding: span,
+                    };
                     gpu.write(&gpu.placement, &placement)?;
                     context.PSSetShaderResources(1, Some(&[Some(gpu.santa_atlas.clone())]));
                     context.Draw(4, 0);
