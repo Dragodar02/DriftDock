@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import type { MascotKind } from "./config";
 import santa from "../../fx/src/santa_atlas.bin?url";
-import fox from "../../fx/src/fox_atlas.bin?url";
+import fox from "../../fx/src/seasonal_mascot/fox_motion.bin?url";
 import cat from "../../fx/src/cat_atlas.bin?url";
 import penguin from "../../fx/src/penguin_atlas.bin?url";
 import hedgehog from "../../fx/src/hedgehog_atlas.bin?url";
@@ -21,7 +21,7 @@ function walkSheet(kind: keyof typeof atlases) {
   const sheet = fetch(atlases[kind]).then(async (response) => {
     if (!response.ok) throw new Error(response.statusText);
     const pixels = new Uint8ClampedArray(await response.arrayBuffer());
-    const atlasWidth = kind === "santa" ? 640 : 320;
+    const atlasWidth = pixels.length / (44 * 4);
     return new ImageData(pixels, atlasWidth, 44);
   });
   sheets.set(kind, sheet);
@@ -30,7 +30,7 @@ function walkSheet(kind: keyof typeof atlases) {
 
 export function SeasonSprite({ kind, tempo = 100 }: { kind: MascotKind; tempo?: number }) {
   const ref = useRef<HTMLCanvasElement>(null);
-  const frames = 8;
+  const frames = kind === "santa" ? 8 : 12;
   useEffect(() => {
     const canvas = ref.current;
     if (!canvas || kind === "none") return;
@@ -38,7 +38,7 @@ export function SeasonSprite({ kind, tempo = 100 }: { kind: MascotKind; tempo?: 
     walkSheet(kind).then((sheet) => {
       if (!alive) return;
       const ctx = canvas.getContext("2d");
-      const sequence = kind === "santa" ? [2,3,2,3,2,3,2,3] : [0,1,2,3,4,5,6,7];
+      const sequence = kind === "santa" ? [2,3,2,3,2,3,2,3] : Array.from({length: 12}, (_, i) => i % (sheet.width / 40));
       sequence.forEach((frame, i) => ctx?.putImageData(sheet, 40*(i-frame), 0, frame*40, 0, 40, 44));
     }).catch(() => sheets.delete(kind));
     return () => { alive = false; };
@@ -48,7 +48,7 @@ export function SeasonSprite({ kind, tempo = 100 }: { kind: MascotKind; tempo?: 
     <span className="season-sprite" aria-hidden="true">
       <canvas ref={ref} width={40 * frames} height={44}
         style={{ width: `${frames * 100}%`, animationTimingFunction: `steps(${frames})`,
-          animationDuration: `${frames * 100 / (4 * tempo)}s` }} />
+          animationDuration: `${frames * 100 / ((kind === "santa" ? 4 : 9) * tempo)}s` }} />
     </span>
   );
 }
