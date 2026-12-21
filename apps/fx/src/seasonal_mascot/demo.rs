@@ -24,7 +24,9 @@ impl Demo {
         }
         let elapsed = self.start.get_or_insert_with(Instant::now).elapsed().as_secs_f32();
         let list = skills(kind);
-        let interval = if kind == MascotKind::Santa {
+        let interval = if !matches!(kind,MascotKind::Santa|MascotKind::Fox|MascotKind::Frog|MascotKind::Cat) && self.single.is_none(){
+            9.
+        } else if kind == MascotKind::Santa {
             8.
         } else if let Some(i) = self.single {
             list.get(i).map_or(10., |s| s.max)

@@ -164,7 +164,8 @@ impl SeasonalMascot {
         music_playing: bool,
         input: SantaInput,
     ) -> SeasonalMascotOut {
-        if !matches!(kind, MascotKind::Fox | MascotKind::Cat | MascotKind::Frog) {
+        let classic=matches!(kind, MascotKind::Fox | MascotKind::Cat | MascotKind::Frog);
+        if matches!(kind,MascotKind::None|MascotKind::Santa) {
             return SeasonalMascotOut::default();
         }
         if self.kind != kind {
@@ -201,7 +202,7 @@ impl SeasonalMascot {
         if !self.initialized {
             self.x = (min_x + max_x) * 0.5;
             self.initialized = true;
-            if !self.options.allows(0) {
+            if !classic || !self.options.allows(0) {
                 self.mood_timer = 0.;
             }
         }
@@ -225,7 +226,7 @@ impl SeasonalMascot {
         let (hover_lift, _) = dock_wave(self.x, dock_hover);
         if hover_lift < 4.0 {
             self.wave_armed = true;
-        } else if hover_lift > 10.0 && self.wave_armed && self.options.allows(2) {
+        } else if hover_lift > 10.0 && self.wave_armed && classic && self.options.allows(2) {
             self.wave_armed = false;
             if self.y_off <= 0.0 && matches!(self.mood, Mood::Walk | Mood::Rest) {
                 self.mood = Mood::Jump;
@@ -239,7 +240,7 @@ impl SeasonalMascot {
         if let Some((cx, cy)) = cursor {
             let hit = (cx - self.x).abs() <= 28.0 * scale && cy >= mascot_y - 4.0 && cy <= mascot_y + 56.0 * scale;
             if hit {
-                if input.left_clicked && self.options.allows(4) {
+                if input.left_clicked && classic && self.options.allows(4) {
                     if self.last_click_ago <= 0.45 {
                         self.mood = Mood::Dance;
                         self.mood_timer = 3.2;
@@ -260,7 +261,7 @@ impl SeasonalMascot {
                         let dir = dx.signum();
                         if self.last_cursor_dir != 0.0 && dir != self.last_cursor_dir {
                             self.scratch_energy += 1.0;
-                            if self.scratch_energy >= 2.2 && self.options.allows(3) {
+                            if self.scratch_energy >= 2.2 && classic && self.options.allows(3) {
                                 self.mood = Mood::Petted;
                                 self.mood_timer = 2.4;
                                 self.scratch_energy = 0.0;
@@ -311,6 +312,7 @@ impl SeasonalMascot {
                 self.particle = self.view.particle.map(|p| self.view.local(p));
                 self.target = cursor.unwrap_or((self.x + 80., zone.top));
                 self.mood = match i {
+                    _ if !classic => Mood::Scene(i),
                     0 => {
                         if self.next_f32() < 0.35 {
                             self.facing = -self.facing;
@@ -432,6 +434,7 @@ impl SeasonalMascot {
         if let Mood::Scene(i) = self.mood {
             scene.body.x = scene.x;
             scene.body.y = scene.y;
+            if !classic {scene.body.frame=(self.anim*5.) as u32%8;}
             match kind {
                 MascotKind::Fox => fox::draw(&mut scene, i),
                 MascotKind::Frog => frog::draw(&mut scene, i),

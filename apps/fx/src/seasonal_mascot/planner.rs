@@ -109,7 +109,7 @@ impl Spec {
         if !ok || self.edge && !c.dock {
             return 0;
         }
-        self.weight * if (c.rain && self.id == "puddles") || (c.music && self.id == "dance") { 3 } else { 1 }
+        self.weight * if (c.rain && self.id == "puddles") || (c.music && matches!(self.id,"dance"|"happyFeet")) { 3 } else { 1 }
     }
 }
 #[derive(Default, Debug)]

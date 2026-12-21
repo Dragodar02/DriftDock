@@ -136,6 +136,25 @@ for(let i=0;i<11;i++){box(6,1+i,1+i,2,ink);box(33-i,1+i,1+i,2,ink)}
 box(11,16,4,5,gold);box(24,16,4,5,gold)
 caption('Meow','MEOW')
 caption('Miau','МЯУ!')
+// Each actor uses the same eight-frame layout as the original trio.
+function actor(name,paint){
+ const data=Buffer.alloc(40*44*4*8)
+ for(let f=0;f<8;f++){
+  buf=Buffer.alloc(40*44*4)
+  const lift=[0,-1,-2,-1,-4,-1,1,-2][f]
+  paint(f,lift)
+  for(let y=0;y<44;y++)buf.copy(data,(y*8+f)*160,y*160,y*160+160)
+ }
+ writeFileSync(new URL('../'+name+'_atlas.bin',root),data)
+}
+function eye(x,y,f){
+ if(f===6){line(x-2,y,x+2,y,ink,2);return}
+ oval(x,y,2,3,ink);dot(x,y-1,white)
+}
+function feet(f,h,c){
+ const d=[2,0,-2,0,3,-2,0,1][f]
+ oval(14-d,39+h,5,2,c);oval(26+d,39+h,5,2,c)
+}
 // Character props
 const sheet = Buffer.alloc(40*44*4*frames.size)
 let n=0

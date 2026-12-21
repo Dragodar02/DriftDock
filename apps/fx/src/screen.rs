@@ -646,7 +646,7 @@ impl Screen {
                 pending_meta.push(meta);
             }
         } else if self.santa.is_some()
-            && matches!(self.fx_features.mascot, MascotKind::Fox | MascotKind::Cat | MascotKind::Frog)
+            && !matches!(self.fx_features.mascot, MascotKind::Santa | MascotKind::None)
         {
             let size=[self.simulation.width(),self.simulation.height()];
             let frame=bridge_snap.and_then(|b|self.ipc_dock_frame(b)).or_else(||self.muelle_dock.as_ref().map(|d|d.frame));
