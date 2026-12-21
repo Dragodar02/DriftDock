@@ -112,7 +112,7 @@ pub fn run() -> Result<()> {
                 ctx.CopyResource(&read, &target);
                 let mut map = D3D11_MAPPED_SUBRESOURCE::default();
                 ctx.Map(&read, 0, D3D11_MAP_READ, 0, Some(&mut map))?;
-                for (y, row) in pixels.chunks_exact_mut(3200).enumerate() {
+                for (y, row) in pixels.as_chunks_mut::<3200>().0.iter_mut().enumerate() {
                     std::ptr::copy_nonoverlapping(map.pData.cast::<u8>().add(y * map.RowPitch as usize), row.as_mut_ptr(), 3200);
                 }
                 ctx.Unmap(&read, 0);

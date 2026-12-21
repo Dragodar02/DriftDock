@@ -59,7 +59,7 @@ pub struct SeasonalMascot {
     pub options: Options,
     pub force: Option<usize>,
     kind: MascotKind,
-    bag: Bag,
+    bags: [Bag; driftdock_ipc::CHARACTERS.len()],
     tint: u32,
     apples: u8,
     deposited: bool,
@@ -101,7 +101,7 @@ impl SeasonalMascot {
             options: Options::default(),
             force: None,
             kind: MascotKind::None,
-            bag: Bag::default(),
+            bags: std::array::from_fn(|_| Bag::default()),
             tint: 0,
             apples: 0,
             deposited: false,
@@ -186,7 +186,6 @@ impl SeasonalMascot {
                 self.force = force;
             }
             self.kind = kind;
-            self.bag = Bag::default();
         }
         let Some(zone) = dock else {
             let dirty = self.initialized;
@@ -224,7 +223,10 @@ impl SeasonalMascot {
         self.landing *= (-dt * 16.0).exp();
         self.anim += dt;
         self.mood_timer -= dt;
-        self.bag.tick(real_dt);
+        let slot = driftdock_ipc::CHARACTERS.iter().position(|k| *k == kind).expect("registered season actor");
+        for bag in &mut self.bags {
+            bag.tick(real_dt);
+        }
         let was = self.mood;
         self.last_click_ago = (self.last_click_ago + real_dt).min(9.0);
         self.scratch_energy = (self.scratch_energy - real_dt * 1.4).max(0.0);
@@ -294,7 +296,7 @@ impl SeasonalMascot {
                 Mood::Petted => 3,
                 _ => 4,
             };
-            self.bag.record(i, &list[i]);
+            self.bags[slot].record(i, &list[i]);
             self.forced = false;
         }
         let active = match self.mood {
@@ -312,7 +314,7 @@ impl SeasonalMascot {
             let force = self.force.take().filter(|&i| i < list.len() && self.options.allows(i));
             self.forced = force.is_some();
             let roll = self.next_f32();
-            let selected = force.or_else(|| self.bag.next(list, ctx, self.options, roll));
+            let selected = force.or_else(|| self.bags[slot].next(list, ctx, self.options, roll));
             self.y_off = 0.;
             self.vy = 0.;
             if let Some(i) = selected {
@@ -437,9 +439,11 @@ impl SeasonalMascot {
             left: min_x,
             right: max_x,
             scale,
-            target: if matches!((kind,self.mood),(MascotKind::Bee,Mood::Scene(1))|(MascotKind::Hedgehog,Mood::Scene(7))) {
+            target: if matches!((kind, self.mood), (MascotKind::Bee, Mood::Scene(1)) | (MascotKind::Hedgehog, Mood::Scene(7))) {
                 cursor.unwrap_or(self.target)
-            } else { self.target },
+            } else {
+                self.target
+            },
             particle: self.particle,
             body: draw,
             alpha: 1.,
