@@ -40,11 +40,14 @@ pub(super) fn draw_layers(gpu: &Gpu, kind: MascotKind, layers: Layers) -> Result
             let u0 = s.frame as f32 / count;
             let u1 = (s.frame + 1) as f32 / count;
             let span = if s.flip_x { [u1, u0] } else { [u0, u1] };
+            let tint=layer.actor && s.frame<122 && layers.tint_mix>=10.;
+            if tint{context.PSSetShader(&gpu.season_fx,None);}
             let placement =
-                Placement { anchor: [s.x, s.y], size: [s.width, s.height], angle: s.angle, ground: 1. - layer.alpha, padding: span };
+                Placement { anchor: [s.x, s.y], size: [s.width, s.height], angle: s.angle, ground: if tint{layers.tint_mix}else{1. - layer.alpha}, padding: span };
             gpu.write(&gpu.placement, &placement)?;
             context.PSSetShaderResources(1, Some(&[Some(atlas.clone())]));
             context.Draw(4, 0);
+            if tint{context.PSSetShader(&gpu.santa_fragment,None);}
         }
     }
     Ok(())

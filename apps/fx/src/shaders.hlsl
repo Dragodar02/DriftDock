@@ -1357,6 +1357,18 @@ SignOut santaVertex(uint vid : SV_VertexID) {
 
 // Seasonal companions only. A negative style selects the dock contact shadow.
 float4 seasonFxFragment(SignOut i) : SV_Target {
+    if(signGround >= 10.) {
+        float4 skin=picture.Sample(clamped,float2(lerp(signSpan.x,signSpan.y,i.uv.x),i.uv.y));
+        int index=(int)signGround-10;
+        float3 tint=index==0?float3(.46,.86,.27):index==1?float3(.92,.33,.41):
+                    index==2?float3(1,.70,.2):index==3?float3(.3,.82,.74):
+                    index==4?float3(.38,.57,.91):index==5?float3(.72,.49,.87):
+                    index==6?float3(.9,.9,.82):float3(.4,.36,.45);
+        float mask=smoothstep(.04,.18,skin.g-max(skin.r,skin.b));
+        skin.rgb=lerp(skin.rgb,tint*skin.g*1.13,mask*frac(signGround)/.9);
+        skin.rgb*=lerp(1.,light.rgb,.35);
+        return skin;
+    }
     float2 p = i.uv * 2.0 - 1.0;
     float rr = dot(p,p);
     float mask = 1.0 - smoothstep(.60, .98, rr);

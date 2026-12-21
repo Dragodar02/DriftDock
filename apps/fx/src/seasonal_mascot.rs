@@ -62,6 +62,7 @@ pub fn style(kind:MascotKind)->u32 {
         MascotKind::Penguin=>4,
         MascotKind::Bee=>5,
         MascotKind::Hedgehog=>6,
+        MascotKind::Chameleon=>7,
         _=>0,
     }
 }
@@ -579,6 +580,11 @@ impl SeasonalMascot {
         }
         let (body, mut layers) = scene.finish(kind);
         layers.effect=fx;
+        if kind==MascotKind::Chameleon && self.mood==Mood::Scene(0){
+            let t=1.-self.mood_timer/self.duration;
+            let blend=ease(phase(t,0.04,0.38))*(1.-ease(phase(t,0.68,0.99)));
+            layers.tint_mix=10.+self.tint as f32+blend*0.9;
+        }
         let draw = body.map_or(draw, |b| b.1);
         let firework = firework.map(|p| self.view.position(p));
         let aura = if self.tuning.magic_aura && body.is_some() {

@@ -6,7 +6,7 @@ import cat from "../../fx/src/seasonal_mascot/cat_motion.bin?url";
 import penguin from "../../fx/src/seasonal_mascot/penguin_motion.bin?url";
 import hedgehog from "../../fx/src/seasonal_mascot/hedgehog_motion.bin?url";
 import bee from "../../fx/src/seasonal_mascot/bee_motion.bin?url";
-import chameleon from "../../fx/src/chameleon_atlas.bin?url";
+import chameleon from "../../fx/src/seasonal_mascot/chameleon_motion.bin?url";
 import ghost from "../../fx/src/ghost_atlas.bin?url";
 import frog from "../../fx/src/seasonal_mascot/frog_motion.bin?url";
 
