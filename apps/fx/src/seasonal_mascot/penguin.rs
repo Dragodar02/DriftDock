@@ -28,9 +28,16 @@ pub fn draw(s: &mut Scene, i: usize) {
         2 => {
             let v = phase(t, 0.25, 0.75);
             let a = if s.target.0 < x { s.left } else { s.right };
-            s.prop(Snow, mix(x, a, v), y + k * (15. + 49. * arc(v)), 16., 17.);
-            if v == 1. {
-                s.burst(Snow, a, y, phase(t, 0.75, 1.), 55.);
+            let aim = s.target.0.clamp(s.left, s.right);
+            let h = (s.target.1 - y).clamp(22.*k, 144.*k);
+            let u = (v * 2.).min(1.);
+            let w = (v * 2. - 1.).max(0.);
+            let px = mix(mix(x, aim, u), a, w);
+            let py = y + mix(18.*k, h, arc(v));
+            if v < 1. {
+                s.prop(Snow, px, py, 16., 17.);
+            } else {
+                s.burst(Snow, a, py, phase(t, 0.75, 1.), 55.);
             }
         }
         3 => {
