@@ -492,10 +492,38 @@ pub fn custom_seasons_dir() -> PathBuf {
 /// Loads `DriftDockSettings` from `path`, returning defaults if missing or corrupt.
 #[must_use]
 pub fn load_settings_from(path: &Path) -> DriftDockSettings {
-    fs::read_to_string(path)
-        .ok()
-        .and_then(|txt| serde_json::from_str::<DriftDockSettings>(&txt).ok())
-        .unwrap_or_default()
+    let Ok(bytes) = fs::read(path) else { return DriftDockSettings::default() };
+    if let Ok(settings) = serde_json::from_slice(bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&bytes)) {
+        return settings;
+    }
+    let defaults = DriftDockSettings::default();
+    let _ = recover_settings(path, &bytes, &defaults);
+    defaults
+}
+
+fn settings_lock(path: &Path) -> std::io::Result<fs::File> {
+    let lock = fs::File::options().create(true).truncate(false).write(true).open(path.with_extension("json.lock"))?;
+    lock.lock()?;
+    Ok(lock)
+}
+
+fn recover_settings(path: &Path, original: &[u8], defaults: &DriftDockSettings) -> std::io::Result<()> {
+    use std::io::Write;
+    let _guard = settings_lock(path)?;
+    if fs::read(path)? != original { return Ok(()); }
+    for i in 0..1000 {
+        let ext = if i == 0 { "json.corrupt".to_owned() } else { format!("json.corrupt.{i}") };
+        match fs::File::create_new(path.with_extension(ext)) {
+            Ok(mut backup) => {
+                backup.write_all(original)?;
+                backup.sync_all()?;
+                return write_settings(path, defaults);
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(e) => return Err(e),
+        }
+    }
+    Err(std::io::Error::other("Too many settings backups"))
 }
 
 #[must_use]
@@ -508,10 +536,14 @@ pub fn save_settings_to(path: &Path, settings: &DriftDockSettings) -> std::io::R
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
+    let _guard = settings_lock(path)?;
+    write_settings(path, settings)
+}
+
+fn write_settings(path: &Path, settings: &DriftDockSettings) -> std::io::Result<()> {
     let json = serde_json::to_string_pretty(settings).map_err(std::io::Error::other)?;
     let tmp = path.with_extension("json.tmp");
     fs::write(&tmp, json.as_bytes())?;
-    let _ = fs::remove_file(path);
     fs::rename(&tmp, path)
 }
 
@@ -788,6 +820,8 @@ mod tests {
         fs::write(&settings_file, b"{corrupt").expect("write corrupt");
         let fallback = load_settings_from(&settings_file);
         assert_eq!(fallback.active_season, "winter");
+        assert_eq!(fs::read(settings_file.with_extension("json.corrupt")).unwrap(), b"{corrupt");
+        assert!(serde_json::from_slice::<DriftDockSettings>(&fs::read(&settings_file).unwrap()).is_ok());
 
         // Custom preset save + list
         let seasons_dir = tmp.join("seasons");

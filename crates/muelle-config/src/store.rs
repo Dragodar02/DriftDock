@@ -53,6 +53,12 @@ pub fn load(path: &Path) -> Result<Option<Config>, ConfigError> {
     let text = match fs::read_to_string(path) {
         Ok(text) => text,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(error) if error.kind() == io::ErrorKind::InvalidData => {
+            return Err(ConfigError::Parse {
+                path: path.to_owned(),
+                source: serde_json::Error::io(error),
+            });
+        }
         Err(source) => {
             return Err(ConfigError::Io {
                 path: path.to_owned(),
@@ -69,6 +75,29 @@ pub fn load(path: &Path) -> Result<Option<Config>, ConfigError> {
             path: path.to_owned(),
             source,
         })
+}
+
+/// Recover only malformed JSON. Transient I/O errors must not overwrite preferences.
+pub fn load_at_startup(path: &Path) -> Result<Option<Config>, ConfigError> {
+    match load(path) {
+        Err(ConfigError::Parse { .. }) => update(path, |saved| Ok(saved.unwrap_or_default())).map(Some),
+        other => other,
+    }
+}
+
+fn backup_corrupt(path: &Path) -> io::Result<()> {
+    for index in 0..1000 {
+        let ext = if index == 0 { "json.corrupt".to_owned() } else { format!("json.corrupt.{index}") };
+        match File::create_new(path.with_extension(ext)) {
+            Ok(mut backup) => {
+                backup.write_all(&fs::read(path)?)?;
+                return backup.sync_all();
+            }
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
+            Err(e) => return Err(e),
+        }
+    }
+    Err(io::Error::other("Too many configuration backups"))
 }
 
 /// Replaces the configuration under the same lock used by incremental edits.
@@ -89,7 +118,7 @@ pub fn update(
         // An unreadable file made every later save fail, so no setting could
         // change again (issue #98). Keep it for repair; start from defaults.
         Err(ConfigError::Parse { .. }) => {
-            fs::rename(path, path.with_extension("json.corrupt")).map_err(|source| {
+            backup_corrupt(path).map_err(|source| {
                 ConfigError::Io {
                     path: path.to_owned(),
                     source,

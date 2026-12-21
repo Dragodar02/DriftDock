@@ -228,6 +228,11 @@ fn an_unreadable_file_is_set_aside_instead_of_blocking_every_save()
         assert_eq!(load(&path)?, Some(saved));
         // The unreadable copy is kept for repair, never deleted.
         assert_eq!(fs::read(path.with_extension("json.corrupt"))?, broken);
+        fs::write(&path, [0xff, 0x80])?;
+        assert_eq!(super::load_at_startup(&path)?, Some(Config::default()));
+        assert_eq!(fs::read(path.with_extension("json.corrupt"))?, broken);
+        assert_eq!(fs::read(path.with_extension("json.corrupt.1"))?, [0xff, 0x80]);
+        assert_eq!(load(&path)?, Some(Config::default()));
     }
     Ok(())
 }

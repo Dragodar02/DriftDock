@@ -30,7 +30,7 @@ pub(super) fn explorer_id() -> String {
 /// the Windows taskbar.
 pub(super) fn load_config() -> Config {
     let path = muelle_config::default_path();
-    match muelle_config::load(&path) {
+    match muelle_config::load_at_startup(&path) {
         Ok(Some(config)) => config,
         Ok(None) => {
             let pins = taskbar_pins();

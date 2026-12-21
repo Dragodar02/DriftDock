@@ -35,7 +35,7 @@ fn dock_exe() -> io::Result<PathBuf> {
 
 #[tauri::command]
 fn get_config() -> Config {
-    muelle_config::load(&muelle_config::default_path())
+    muelle_config::load_at_startup(&muelle_config::default_path())
         .ok()
         .flatten()
         .unwrap_or_default()
