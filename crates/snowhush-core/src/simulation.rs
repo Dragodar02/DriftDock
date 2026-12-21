@@ -957,6 +957,16 @@ impl SnowSimulation {
         changed
     }
 
+    /// A local target for a short mascot interaction. No particle mutations or copies of the field.
+    pub fn mascot_target(&self, center: V2, mode: Option<Mode>) -> Option<V2> {
+        let nearby = |p: &V2| (p.x-center.x).abs() < 85.0 && (24.0..125.0).contains(&(p.y-center.y));
+        if let Some(kind) = mode {
+            self.air.flakes.iter().filter(|f| f.kind == kind).map(|f| f.position).find(nearby)
+        } else {
+            self.air.motes.iter().filter(|m| m.alpha > 0.1 && m.scene.is_none()).map(|m| m.position).find(nearby)
+        }
+    }
+
     pub fn write_sprites(&self, buffer: &mut [Sprite]) -> usize {
         let clock = self.air.clock;
         let shown: HashMap<WindowId, usize> = self.ids.iter().enumerate().map(|(li, &id)| (id, li)).collect();

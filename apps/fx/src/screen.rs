@@ -29,7 +29,7 @@ use driftdock_ipc::{
     BridgeReader, BridgeSnapshot, DriftDockSettings, MascotKind, PALETTE_SUMMER, PALETTE_WINTER, SeasonPreset, WEATHER_CLEAR, aura_style_index,
     season_palette_index,
 };
-use crate::seasonal_mascot::SeasonalMascot;
+use crate::seasonal_mascot::{SeasonalMascot,View,planner::Options as SkillOptions};
 use snowhush_core::geometry::V2;
 use snowhush_core::halloween::moonlit;
 use snowhush_core::simulation::{Pace, SnowSimulation, WindowId, WindowSurface};
@@ -236,6 +236,7 @@ impl Drop for Overlay {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct FxFeatures {
     pub mascot: MascotKind,
+    skills:SkillOptions,
     pub interactive_snowballs: bool,
     pub garland: bool,
     pub aurora: bool,
@@ -249,6 +250,7 @@ impl Default for FxFeatures {
     fn default() -> Self {
         Self {
             mascot: MascotKind::Santa,
+            skills:SkillOptions::default(),
             interactive_snowballs: true,
             garland: true,
             aurora: true,
@@ -261,12 +263,17 @@ impl Default for FxFeatures {
 }
 
 impl FxFeatures {
+    pub fn selected(dd:&DriftDockSettings)->MascotKind{
+        dd.mascot_config.resolve(dd.active.mascot,SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs())
+    }
     #[must_use]
     pub fn from_settings(dd: &DriftDockSettings) -> Self {
         let p = &dd.active;
         let mc = &dd.mascot_config;
+        let mascot=Self::selected(dd);
         Self {
-            mascot: p.mascot,
+            mascot,
+            skills:SkillOptions::from_settings(dd,mascot),
             interactive_snowballs: p.interactive_snowballs,
             garland: p.garland,
             aurora: p.aurora,
@@ -289,6 +296,7 @@ impl FxFeatures {
     pub fn from_preset(p: &SeasonPreset, weather_sync: bool) -> Self {
         Self {
             mascot: p.mascot,
+            skills:SkillOptions::default(),
             interactive_snowballs: p.interactive_snowballs,
             garland: p.garland,
             aurora: p.aurora,
@@ -338,6 +346,7 @@ pub struct Screen {
     dock_hover_amount: f32,
     santa: Option<Santa>,
     seasonal_mascot: SeasonalMascot,
+    preview_seen:u64,
     santa_footprints: Vec<[f32; 4]>,
     prev_left_down: bool,
     pub fx_features: FxFeatures,
@@ -409,6 +418,7 @@ impl Screen {
             santa_footprints: Vec::new(),
             prev_left_down: false,
             fx_features: FxFeatures::default(),
+            preview_seen:SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() as u64,
             redraw_fx: true,
             bridge: is_primary.then(BridgeReader::open).flatten(),
             bridge_retry_at: None,
@@ -548,10 +558,22 @@ impl Screen {
             SantaInput::default()
         };
         let santa_burst = santa_input.left_clicked || santa_input.throw_snowball;
+        let opt=self.fx_features.skills;
+        let preview=opt.preview.and_then(|(stamp,i)|{
+            let now=SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() as u64;
+            if stamp>self.preview_seen && stamp.abs_diff(now)<6000 && opt.allows(i){
+                self.preview_seen=stamp;Some(i)
+            }else{None}
+        });
+        if matches!(self.fx_features.mascot,MascotKind::Santa|MascotKind::None){self.seasonal_mascot.cancel();}
         if self.fx_features.mascot == MascotKind::Santa
             && let Some(santa) = &mut self.santa
         {
-            santa.set_tuning(self.fx_features.mascot_tuning);
+            let mut tuning=self.fx_features.mascot_tuning;
+            tuning.snowball_roll&=opt.allows(13);
+            tuning.sleigh_flights&=opt.disabled!=u32::MAX;
+            santa.set_tuning(tuning);
+            santa.configure_moves(opt.disabled,preview,self.simulation.width(),self.simulation.height());
             let music_playing = MUSIC_PLAYING.load(Ordering::Relaxed);
             if local_time.wMonth == 1 && local_time.wDay == 1 && local_hour == 0 && local_time.wMinute < 5 {
                 santa.trigger_new_year_barrage();
@@ -608,19 +630,39 @@ impl Screen {
         } else if self.santa.is_some()
             && matches!(self.fx_features.mascot, MascotKind::Fox | MascotKind::Cat | MascotKind::Frog)
         {
+            let size=[self.simulation.width(),self.simulation.height()];
+            let frame=bridge_snap.and_then(|b|self.ipc_dock_frame(b)).or_else(||self.muelle_dock.as_ref().map(|d|d.frame));
+            let (side,zone)=if let Some(f)=frame.filter(|f| f.height>f.width*1.6){
+                let left=f.x<size[0]*0.5;
+                (if left{-1}else{1},Some(DockZone{left:f.y,right:f.y+f.height,top:if left{f.x+f.width+26.}else{size[0]-f.x+26.}}))
+            }else{(0,dock_zone)};
+            let hidden=self.covered||bridge_snap.is_some_and(|b| b.dock_visible==0 && b.dock_rect!=[0;4]);
+            let (x,sample)=self.seasonal_mascot.target_origin();
+            let particle=zone.filter(|_|side==0&&(sample||preview.is_some())).and_then(|d|{
+                use snowhush_core::simulation::Mode;
+                let mode=match self.fx_features.mascot{
+                    MascotKind::Fox=>Some(Mode::Autumn),
+                    MascotKind::Cat=>Some(Mode::Blossom),
+                    _=>None,
+                };
+                self.simulation.mascot_target(V2{x,y:d.top},mode).map(|p|(p.x,p.y))
+            });
+            self.seasonal_mascot.options=opt;
+            self.seasonal_mascot.force=preview;
+            self.seasonal_mascot.view=View{size,side,hour:local_hour,rain:self.simulation.raining(),dock:frame.is_some(),particle,ceiling:menubar_zone.map_or(size[1],|b|b.bottom_y)};
             self.seasonal_mascot.set_tuning(self.fx_features.mascot_tuning);
             let music_playing = MUSIC_PLAYING.load(Ordering::Relaxed);
             let out = self.seasonal_mascot.step(
                 self.fx_features.mascot,
                 dt,
-                dock_zone,
-                dock_hover,
+                if hidden{None}else{zone},
+                if side==0{dock_hover}else{[cursor.y,dock_hover[1],dock_hover[2],dock_hover[3]]},
                 Some((cursor.x, cursor.y)),
                 music_playing,
                 santa_input,
             );
             aura_draw = out.aura;
-            seasonal_draw = out.draw;
+            if out.draw.is_some()||out.layers.items[0].is_some(){seasonal_draw=Some((self.fx_features.mascot,out.layers));}
             santa_lively = out.lively;
             changed |= out.dirty;
             if let Some((fx, fy)) = out.firework {
@@ -982,6 +1024,7 @@ impl Screen {
             return;
         }
         self.covered = covered;
+        if covered{self.seasonal_mascot.cancel();}
         if !covered && self.opacity <= 0.0 {
             let _ = self.surface.set_opacity(gpu, 0.0);
             unsafe {
@@ -1223,7 +1266,7 @@ impl Screen {
             return None;
         }
         let r = RECT { left: s.dock_rect[0], top: s.dock_rect[1], right: s.dock_rect[2], bottom: s.dock_rect[3] };
-        if r.right - r.left < 60 || r.bottom - r.top < 16 {
+        if r.right - r.left < 16 || r.bottom - r.top < 16 {
             return None;
         }
         local_frame(&r, &self.monitor.rect, self.size)

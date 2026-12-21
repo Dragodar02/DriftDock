@@ -1,6 +1,12 @@
 //! Interactive seasonal pixel-art mascots for Autumn (Ginger Fox), Spring (Sakura Cat),
 //! and Summer (Umbrella Frog) — rendered on the same GPU sprite pipeline as Santa.
 
+pub mod planner;
+pub mod props;
+mod scene;
+pub use scene::{Layers,View};
+use scene::*;
+use planner::{Bag,Options,Context,skills};
 use driftdock_ipc::MascotKind;
 
 use crate::santa::{AuraDraw, DockZone, MascotTuning, SantaInput, SpriteDraw, dock_wave, inset_span};
@@ -26,10 +32,12 @@ enum Mood {
     Jump,
     Petted,
     Dance,
+    Scene(usize),
 }
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct SeasonalMascotOut {
+    pub layers: Layers,
     pub aura: Option<AuraDraw>,
     pub draw: Option<(MascotKind, SpriteDraw)>,
     pub firework: Option<(f32, f32)>,
@@ -38,6 +46,11 @@ pub struct SeasonalMascotOut {
 }
 
 pub struct SeasonalMascot {
+    pub view:View,
+    pub options:Options,
+    pub force:Option<usize>,
+    kind:MascotKind, bag:Bag, duration:f32, start:f32, target:(f32,f32),
+    particle:Option<(f32,f32)>,pointer:Option<(f32,f32)>, idle:f32, was_raining:bool, forced:bool,
     x: f32,
     y_off: f32,
     vy: f32,
@@ -64,6 +77,8 @@ impl SeasonalMascot {
     #[must_use]
     pub fn new(seed: u64) -> Self {
         Self {
+            view:View::default(),options:Options::default(),force:None,kind:MascotKind::None,
+            bag:Bag::default(),duration:4.5,start:0.,target:(0.,0.),particle:None,pointer:None,idle:0.,was_raining:false,forced:false,
             x: 0.0,
             y_off: 0.0,
             vy: 0.0,
@@ -85,6 +100,15 @@ impl SeasonalMascot {
             aura_active: 0.0,
             tuning: MascotTuning::default(),
         }
+    }
+
+    pub fn cancel(&mut self){
+        self.initialized=false; self.mood=Mood::Rest; self.mood_timer=0.; self.y_off=0.; self.vy=0.;
+        self.force=None; self.pointer=None;self.scratch_energy=0.; self.last_cursor_x=None;self.forced=false;
+    }
+
+    pub fn target_origin(&self)->(f32,bool){
+        (self.x,self.mood_timer<=0.12||self.force.is_some())
     }
 
     pub fn set_tuning(&mut self, tuning: MascotTuning) {
@@ -112,14 +136,28 @@ impl SeasonalMascot {
         if !matches!(kind, MascotKind::Fox | MascotKind::Cat | MascotKind::Frog) {
             return SeasonalMascotOut::default();
         }
+        if self.kind!=kind{
+            if self.kind!=MascotKind::None{let force=self.force;self.cancel();self.force=force;}
+            self.kind=kind;self.bag=Bag::default();
+        }
         let Some(zone) = dock else {
+            self.cancel();
             return SeasonalMascotOut::default();
         };
+        let list=skills(kind);
+        let cursor=cursor.map(|c|self.view.local(c));
+        let delta=cursor.zip(self.pointer).map_or(0.,|((x,y),(a,b))|(x-a).hypot(y-b));
+        self.idle=if delta>0.5||input.left_clicked{0.}else{self.idle+dt};
+        self.pointer=cursor;
+        let ctx=Context{hour:self.view.hour,rain:self.view.rain,music:music_playing,dock:self.view.dock,
+          near:cursor.is_some_and(|(x,y)|x>=zone.left&&x<=zone.right&&(y-zone.top).abs()<95.&&delta>0.&&delta<8.),
+          idle:self.idle,fast:delta>20.,..Default::default()};
         let scale = self.tuning.scale.clamp(0.65, 1.50);
         let (min_x, max_x) = inset_span(zone.left, zone.right, 26.0 * scale + 10.0);
         if !self.initialized {
             self.x = (min_x + max_x) * 0.5;
             self.initialized = true;
+            if !self.options.allows(0){self.mood_timer=0.;}
         }
         self.x = self.x.clamp(min_x, max_x);
 
@@ -128,6 +166,8 @@ impl SeasonalMascot {
         self.landing *= (-dt * 16.0).exp();
         self.anim += dt;
         self.mood_timer -= dt;
+        self.bag.tick(real_dt);
+        let was=self.mood;
         self.last_click_ago = (self.last_click_ago + real_dt).min(9.0);
         self.scratch_energy = (self.scratch_energy - real_dt * 1.4).max(0.0);
         self.aura_burst = (self.aura_burst - dt * 0.85).max(0.0);
@@ -139,7 +179,7 @@ impl SeasonalMascot {
         let (hover_lift, _) = dock_wave(self.x, dock_hover);
         if hover_lift < 4.0 {
             self.wave_armed = true;
-        } else if hover_lift > 10.0 && self.wave_armed {
+        } else if hover_lift > 10.0 && self.wave_armed && self.options.allows(2) {
             self.wave_armed = false;
             if self.y_off <= 0.0 && matches!(self.mood, Mood::Walk | Mood::Rest) {
                 self.mood = Mood::Jump;
@@ -153,7 +193,7 @@ impl SeasonalMascot {
         if let Some((cx, cy)) = cursor {
             let hit = (cx - self.x).abs() <= 28.0 * scale && cy >= mascot_y - 4.0 && cy <= mascot_y + 56.0 * scale;
             if hit {
-                if input.left_clicked {
+                if input.left_clicked && self.options.allows(4) {
                     if self.last_click_ago <= 0.45 {
                         self.mood = Mood::Dance;
                         self.mood_timer = 3.2;
@@ -174,7 +214,7 @@ impl SeasonalMascot {
                         let dir = dx.signum();
                         if self.last_cursor_dir != 0.0 && dir != self.last_cursor_dir {
                             self.scratch_energy += 1.0;
-                            if self.scratch_energy >= 2.2 {
+                            if self.scratch_energy >= 2.2 && self.options.allows(3) {
                                 self.mood = Mood::Petted;
                                 self.mood_timer = 2.4;
                                 self.scratch_energy = 0.0;
@@ -188,6 +228,34 @@ impl SeasonalMascot {
                 self.last_cursor_x = None;
                 self.last_cursor_dir = 0.0;
             }
+        }
+
+        if self.mood!=was{
+            let i=match self.mood { Mood::Jump=>2,Mood::Petted=>3,_=>4 };
+            self.bag.record(i,&list[i]);self.forced=false;
+        }
+        let active=match self.mood { Mood::Walk=>0,Mood::Rest=>1,Mood::Jump=>2,Mood::Petted=>3,Mood::Dance=>4,Mood::Scene(i)=>i };
+        let abort=!self.forced && (!self.options.allows(active) || (kind==MascotKind::Frog&&matches!(active,5|10)&&self.was_raining&&!ctx.rain));
+        self.was_raining=ctx.rain;
+        if self.force.is_some()||self.mood_timer<=0.||abort {
+            let force=self.force.take().filter(|&i|i<list.len()&&self.options.allows(i));
+            self.forced=force.is_some();
+            let roll=self.next_f32();
+            let selected=force.or_else(||self.bag.next(list,ctx,self.options,roll));
+            self.y_off=0.;self.vy=0.;
+            if let Some(i)=selected{
+                let s=&list[i];
+                self.duration=mix(s.min,s.max,self.next_f32());
+                self.mood_timer=self.duration;
+                self.start=self.x;
+                self.particle=self.view.particle.map(|p|self.view.local(p));
+                self.target=cursor.unwrap_or((self.x+80.,zone.top));
+                self.mood=match i{
+                    0=>{if self.next_f32()<0.35{self.facing=-self.facing;}Mood::Walk},
+                    1=>Mood::Rest,2=>{self.vy=165.;Mood::Jump},3=>Mood::Petted,4=>{self.vy=145.;Mood::Dance},
+                    _=>Mood::Scene(i)
+                };
+            }else{self.mood=Mood::Rest;self.mood_timer=1.;}
         }
 
         // Physics for joyful hops
@@ -226,32 +294,12 @@ impl SeasonalMascot {
                     self.vy = 95.0;
                 }
             }
-            Mood::Rest | Mood::Jump | Mood::Petted => {}
-        }
-
-        if self.mood_timer <= 0.0 {
-            let r = self.next_f32();
-            if music_playing && r < 0.45 {
-                self.mood = Mood::Dance;
-                self.mood_timer = 2.8 + self.next_f32() * 2.4;
-            } else if r < 0.65 {
-                self.mood = Mood::Walk;
-                self.mood_timer = 3.5 + self.next_f32() * 4.0;
-                if self.next_f32() < 0.35 {
-                    self.facing = -self.facing;
-                }
-            } else if r < 0.88 {
-                self.mood = Mood::Rest;
-                self.mood_timer = 2.2 + self.next_f32() * 2.8;
-            } else {
-                self.mood = Mood::Dance;
-                self.mood_timer = 2.4 + self.next_f32() * 1.8;
-            }
+            Mood::Rest | Mood::Jump | Mood::Petted | Mood::Scene(_) => {}
         }
 
         let frame = match self.mood {
             Mood::Walk => ((self.anim * 6.5) as u32) % 4,
-            Mood::Rest => 1,
+            Mood::Rest | Mood::Scene(_) => 1,
             Mood::Jump => if self.vy > 0.0 { 4 } else { 5 },
             Mood::Petted => 6,
             Mood::Dance => if ((self.anim * 5.0) as u32) % 2 == 0 { 7 } else { 4 },
@@ -276,7 +324,25 @@ impl SeasonalMascot {
             angle: sway + slope.atan() * 0.45 * grounded,
         };
 
-        let aura = if self.tuning.magic_aura {
+        let mut scene=Scene{
+            view:self.view,t:(1.-self.mood_timer/self.duration).clamp(0.,1.),
+            x:self.start.clamp(min_x,max_x),y:zone.top-3.*scale,left:min_x,right:max_x,scale,
+            target:self.target,particle:self.particle,body:draw,alpha:1.,back:Layers::default(),front:Layers::default(),uk:self.options.ukrainian,
+        };
+        if let Mood::Scene(i)=self.mood{
+            scene.body.x=scene.x;scene.body.y=scene.y;
+            match kind {
+                _=>{}
+            }
+            self.x=scene.body.x.clamp(min_x,max_x);
+        }
+        if self.tuning.speech_bubbles&&matches!(self.mood,Mood::Petted)&&self.mood_timer>0.5 {
+            scene.prop(if scene.uk{props::Prop::Vit}else{props::Prop::Hi},scene.body.x,scene.body.y+scene.body.height,47.,35.);
+        }
+        let (body,layers)=scene.finish(kind);
+        let draw=body.map_or(draw,|b|b.1);
+        let firework=firework.map(|p|self.view.position(p));
+        let aura = if self.tuning.magic_aura && body.is_some() {
             if self.aura_active > 0.0 {
                 self.aura_active = (self.aura_active - dt).max(0.0);
             } else {
@@ -320,7 +386,8 @@ impl SeasonalMascot {
 
         SeasonalMascotOut {
             aura,
-            draw: Some((kind, draw)),
+            draw: body,
+            layers,
             firework,
             lively: !matches!(self.mood, Mood::Rest) || self.y_off > 0.0 || aura.is_some(),
             dirty: true,

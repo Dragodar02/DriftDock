@@ -559,6 +559,7 @@ pub struct Santa {
     dock_bag: Vec<MoveKind>,
     bar_bag: Vec<MoveKind>,
     last_move: Option<MoveKind>,
+    disabled_moves:u32,
     was_music_playing: bool,
     music_react_cooldown: f32,
     last_step_x: f32,
@@ -653,6 +654,7 @@ impl Santa {
             dock_bag: Vec::with_capacity(32),
             bar_bag: Vec::with_capacity(8),
             last_move: None,
+            disabled_moves:0,
             was_music_playing: false,
             music_react_cooldown: 0.0,
             last_step_x: 0.0,
@@ -684,6 +686,24 @@ impl Santa {
             star_burst: 0.0,
             star_seed: ((seed & 0xFF) as f32) * 0.13 + 1.0,
             tuning: MascotTuning::default(),
+        }
+    }
+
+    pub fn configure_moves(&mut self, disabled:u32, preview:Option<usize>, width:f32, height:f32) {
+        if self.disabled_moves!=disabled {
+            self.disabled_moves=disabled;
+            self.bar_bag.clear();
+            self.dock_bag.clear();
+            if disabled!=0 {
+                self.journey=Journey::OnDock{stay:0.,next_trip:180.};
+                self.action=Action::Idle{elapsed:0.,duration:1.};
+                self.first_show_done=true;
+            }
+        }
+        if let Some(i)=preview.filter(|&i|i<DOCK_MOVES.len() && disabled&(1<<i)==0){
+            self.journey=Journey::OnDock{stay:0.,next_trip:180.};
+            self.first_show_done=true;
+            self.action=self.build_action(DOCK_MOVES[i],false,None,width,height);
         }
     }
 
@@ -740,6 +760,9 @@ impl Santa {
                 } else if local_hour >= 22 || local_hour < 6 {
                     bag.extend_from_slice(&[MoveKind::BedNap, MoveKind::Campfire, MoveKind::Milk, MoveKind::Cookie]);
                 }
+            }
+            if self.disabled_moves!=0 {
+                bag.retain(|m|DOCK_MOVES.iter().position(|v|v==m).is_some_and(|i|self.disabled_moves&(1<<i)==0));
             }
             let mut tmp = std::mem::take(bag);
             self.shuffle(&mut tmp);
@@ -1036,6 +1059,10 @@ impl Santa {
         view_w: f32,
         view_h: f32,
     ) {
+        if self.disabled_moves!=0 && !DOCK_MOVES.iter().enumerate().any(|(i,m)| self.disabled_moves&(1<<i)==0 && (!mini||BAR_MOVES.contains(m))) {
+            self.action=Action::Idle{elapsed:0.,duration:3.};
+            return;
+        }
         if !self.first_show_done {
             self.first_show_done = true;
             let starter = if music_playing && !mini {

@@ -242,6 +242,7 @@ pub struct Gpu {
     fox_atlas: ID3D11ShaderResourceView,
     cat_atlas: ID3D11ShaderResourceView,
     frog_atlas: ID3D11ShaderResourceView,
+    prop_atlas: ID3D11ShaderResourceView,
     pub adapter: String,
 }
 
@@ -461,15 +462,16 @@ impl Gpu {
             device.CreateTexture2D(&cd_desc, Some(&cd_data), Some(&mut cd_tex))?;
             device.CreateShaderResourceView(&cd_tex.ok_or_else(Error::empty)?, None, Some(&mut countdown_atlas))?;
 
-            let seasonal_desc = D3D11_TEXTURE2D_DESC {
-                Width: seasonal_mascot::SEASONAL_ATLAS_W,
+            let upload_seasonal = |bytes: &[u8]| -> Result<ID3D11ShaderResourceView> {
+                let atlas_width=(bytes.len() as u32)/(4*seasonal_mascot::SEASONAL_ATLAS_H);
+                let seasonal_desc = D3D11_TEXTURE2D_DESC {
+                Width: atlas_width,
                 Height: seasonal_mascot::SEASONAL_ATLAS_H,
                 ..santa_desc
             };
-            let upload_seasonal = |bytes: &[u8]| -> Result<ID3D11ShaderResourceView> {
                 let data = D3D11_SUBRESOURCE_DATA {
                     pSysMem: bytes.as_ptr().cast(),
-                    SysMemPitch: seasonal_mascot::SEASONAL_ATLAS_W * 4,
+                    SysMemPitch: atlas_width * 4,
                     SysMemSlicePitch: 0,
                 };
                 let mut tex = None;
@@ -478,6 +480,7 @@ impl Gpu {
                 device.CreateShaderResourceView(&tex.ok_or_else(Error::empty)?, None, Some(&mut srv))?;
                 srv.ok_or_else(Error::empty)
             };
+            let prop_atlas=upload_seasonal(seasonal_mascot::props::RGBA)?;
             let fox_atlas = upload_seasonal(seasonal_mascot::FOX_ATLAS_RGBA)?;
             let cat_atlas = upload_seasonal(seasonal_mascot::CAT_ATLAS_RGBA)?;
             let frog_atlas = upload_seasonal(seasonal_mascot::FROG_ATLAS_RGBA)?;
@@ -541,6 +544,7 @@ impl Gpu {
                 fox_atlas,
                 cat_atlas,
                 frog_atlas,
+                prop_atlas,
                 adapter: String::from_utf16_lossy(&description.Description[..name_length]),
             })
         }
@@ -840,7 +844,7 @@ impl Surface {
         aura_draw: Option<AuraDraw>,
         santa_draw: Option<SpriteDraw>,
         snowball_draw: Option<SnowballDraw>,
-        seasonal_draw: Option<(MascotKind, SpriteDraw)>,
+        seasonal_draw: Option<(MascotKind, seasonal_mascot::Layers)>,
         scene_draw: Option<SpriteDraw>,
         buddy_draw: Option<SpriteDraw>,
         prop_draw: Option<SpriteDraw>,
@@ -1174,20 +1178,24 @@ impl Surface {
                     context.Draw(4, 0);
                     context.PSSetShader(&gpu.santa_fragment, None);
                 }
-                if let Some((kind, s)) = seasonal_draw {
-                    let atlas = match kind {
+                if let Some((kind,layers))=seasonal_draw {
+                    for layer in layers.items.into_iter().flatten(){
+                    let s=layer.sprite;
+                    let atlas = if !layer.actor{&gpu.prop_atlas}else{match kind {
                         MascotKind::Fox => &gpu.fox_atlas,
                         MascotKind::Cat => &gpu.cat_atlas,
                         MascotKind::Frog => &gpu.frog_atlas,
                         _ => &gpu.santa_atlas,
-                    };
-                    let u0 = s.frame as f32 / seasonal_mascot::SEASONAL_FRAME_COUNT as f32;
-                    let u1 = (s.frame + 1) as f32 / seasonal_mascot::SEASONAL_FRAME_COUNT as f32;
+                    }};
+                    let count=if layer.actor{seasonal_mascot::SEASONAL_FRAME_COUNT}else{seasonal_mascot::props::COUNT} as f32;
+                    let u0=s.frame as f32/count;
+                    let u1=(s.frame+1) as f32/count;
                     let span = if s.flip_x { [u1, u0] } else { [u0, u1] };
-                    let placement = Placement { anchor: [s.x, s.y], size: [s.width, s.height], angle: s.angle, ground: 0.0, padding: span };
+                    let placement = Placement { anchor: [s.x, s.y], size: [s.width, s.height], angle: s.angle, ground: 1.-layer.alpha, padding: span };
                     gpu.write(&gpu.placement, &placement)?;
                     context.PSSetShaderResources(1, Some(&[Some(atlas.clone())]));
                     context.Draw(4, 0);
+                    }
                 }
                 if let Some(sc) = scene_draw {
                     let u0 = sc.frame as f32 / santa::SCENES_FRAME_COUNT as f32;

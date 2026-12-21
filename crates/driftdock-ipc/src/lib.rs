@@ -306,10 +306,45 @@ impl Default for AutopilotConfig {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum CharacterMode {
+    #[default]
+    BySeason,
+    Fixed,
+    Rotate,
+    Off,
+}
+
+pub const CHARACTERS: &[MascotKind] = &[MascotKind::Santa, MascotKind::Fox, MascotKind::Cat, MascotKind::Frog];
+
+impl MascotConfig {
+    pub fn resolve(&self, seasonal: MascotKind, unix_seconds: u64) -> MascotKind {
+        match self.character_mode {
+            CharacterMode::BySeason => seasonal,
+            CharacterMode::Fixed => self.fixed_character,
+            CharacterMode::Off => MascotKind::None,
+            CharacterMode::Rotate => {
+                let slot = unix_seconds / (60 * u64::from(self.rotate_minutes.clamp(1, 1440)));
+                CHARACTERS[slot as usize % CHARACTERS.len()]
+            }
+        }
+    }
+}
+
 /// Extensible mascot appearance & behavior customization (works across all built-in and future characters).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct MascotConfig {
+    pub character_mode: CharacterMode,
+    pub fixed_character: MascotKind,
+    pub rotate_minutes: u32,
+    pub disabled_characters: Vec<MascotKind>,
+    /// Stable, qualified ids (e.g. "fox.burrow").
+    pub disabled_skills: Vec<String>,
+    /// Short-lived one-shot command from Settings. Ignored at startup.
+    pub preview_skill: String,
+    pub preview_at: u64,
     /// Character visual scale in percent (`65..=150`, default `100`).
     pub scale: u32,
     /// Movement and animation tempo in percent (`50..=160`, default `100`).
@@ -329,6 +364,13 @@ pub struct MascotConfig {
 impl Default for MascotConfig {
     fn default() -> Self {
         Self {
+            character_mode: CharacterMode::BySeason,
+            fixed_character: MascotKind::Santa,
+            rotate_minutes: 15,
+            disabled_characters: Vec::new(),
+            disabled_skills: Vec::new(),
+            preview_skill: String::new(),
+            preview_at: 0,
             scale: 100,
             speed: 100,
             magic_aura: true,

@@ -465,6 +465,9 @@ fn run_loop(commands: &Receiver<Command>, links: &Links, mut settings: Settings)
                 observed_revision = b.settings_rev;
                 changed && crate::smoke_seconds().is_none()
             });
+            if FxFeatures::selected(&dd_settings)!=fx.mascot {
+                fx=FxFeatures::from_settings(&dd_settings);
+            }
             if cur_mtime != dd_mtime || rev_bumped || weather_changed {
                 dd_mtime = cur_mtime;
                 last_weather_cond = cur_weather;

@@ -1,0 +1,32 @@
+{
+  "common": [
+    {"id":"walk","uk":"Прогулянка","en":"Walk","min":4,"max":8,"cooldown":0,"weight":8,"when":"any","edge":false},
+    {"id":"rest","uk":"Відпочинок","en":"Rest","min":3,"max":6,"cooldown":0,"weight":7,"when":"any","edge":false},
+    {"id":"jump","uk":"Стрибок на хвилю","en":"Wave jump","min":0.72,"max":0.72,"cooldown":0,"weight":2,"when":"wave","edge":false},
+    {"id":"pet","uk":"Гладження","en":"Petting","min":2.4,"max":2.4,"cooldown":0,"weight":2,"when":"pet","edge":false},
+    {"id":"dance","uk":"Танець","en":"Dance","min":2.6,"max":3.2,"cooldown":0,"weight":3,"when":"click","edge":false}
+  ],
+  "santa": [
+    {"id":"cookie","uk":"Печиво","en":"Cookie"},
+    {"id":"milk","uk":"Молоко","en":"Milk"},
+    {"id":"bedNap","uk":"Сон","en":"Bed Nap"},
+    {"id":"scroll","uk":"Сувій","en":"Scroll"},
+    {"id":"campfire","uk":"Багаття","en":"Campfire"},
+    {"id":"snowball","uk":"Сніжка","en":"Snowball"},
+    {"id":"gamer","uk":"Гра","en":"Gamer"},
+    {"id":"guitar","uk":"Гітара","en":"Guitar"},
+    {"id":"juggle","uk":"Жонглювання","en":"Juggle"},
+    {"id":"snowAngel","uk":"Сніговий янгол","en":"Snow Angel"},
+    {"id":"fishing","uk":"Риболовля","en":"Fishing"},
+    {"id":"musicVibe","uk":"Ритм музики","en":"Music Vibe"},
+    {"id":"buildSnowman","uk":"Ліпить сніговика","en":"Build Snowman"},
+    {"id":"snowballRoll","uk":"Снігова куля","en":"Snowball Roll"},
+    {"id":"hopak","uk":"Гопак","en":"Hopak"},
+    {"id":"disco","uk":"Диско","en":"Disco"},
+    {"id":"breakdance","uk":"Брейкданс","en":"Breakdance"},
+    {"id":"dab","uk":"Деб","en":"Dab"},
+    {"id":"flipJump","uk":"Сальто","en":"Flip Jump"},
+    {"id":"wiggle","uk":"Погойдування","en":"Wiggle"},
+    {"id":"wave","uk":"Вітання","en":"Wave"}
+  ]
+}
