@@ -81,6 +81,12 @@ pub struct Monitor {
     pub refresh: u32,
 }
 
+impl Monitor {
+    fn is_primary(&self) -> bool {
+        self.bounds.left == 0 && self.bounds.top == 0
+    }
+}
+
 pub fn monitors(over_taskbar: bool, full_screen: &HashSet<String>) -> Vec<Monitor> {
     unsafe extern "system" fn collect(monitor: HMONITOR, _: HDC, _: *mut RECT, list: LPARAM) -> BOOL {
         let list = unsafe { &mut *(list.0 as *mut Vec<HMONITOR>) };
@@ -372,7 +378,7 @@ impl Screen {
             Ok(parts) => parts,
             Err(error) => return Err((error, simulation)),
         };
-        let is_primary = monitor.bounds.left == 0 && monitor.bounds.top == 0;
+        let is_primary = monitor.is_primary();
         Ok(Screen {
             interactive_rate: monitor.refresh.clamp(60, 120),
             max_rate: settings.max_performance,
@@ -1038,7 +1044,7 @@ impl Screen {
         let area = dip_rect(&self.monitor, &self.monitor.rect);
         let covered = self.covered;
         // The friends show on the main display alone, so that each throws once.
-        let main = self.monitor.bounds.left == 0 && self.monitor.bounds.top == 0;
+        let main = self.monitor.is_primary();
         if let Some(picture) = &mut self.picture {
             picture.visible = !covered;
             picture.tick(gpu, &mut self.simulation, [area[0], area[1]], frost && !covered, fighting, room, main, hint, now);
@@ -1062,8 +1068,7 @@ impl Screen {
 
     /// Someone in the room hit someone: the snowmen in this display's wallpaper show it, on the main display alone.
     pub fn thrown(&mut self, from: &str, at: &str, me: &str) {
-        if self.monitor.bounds.left == 0
-            && self.monitor.bounds.top == 0
+        if self.monitor.is_primary()
             && let Some(picture) = &mut self.picture
         {
             picture.thrown(from, at, me, &mut self.simulation);
@@ -1775,6 +1780,9 @@ fn resolve_dock_span(
     }
     Some((left, right, draw_h, expanded))
 }
+
+#[cfg(test)]
+mod mascot_display_tests;
 
 #[cfg(test)]
 mod dock_span_tests {

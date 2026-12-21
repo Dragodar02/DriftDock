@@ -1503,7 +1503,8 @@ impl Code {
         if let Some(code) = CODE.get() {
             return Ok(code);
         }
-        let cache_path = shader_cache_path();
+        // The interactive display test must not replace the installed app's cache.
+        let cache_path = if cfg!(test) { None } else { shader_cache_path() };
         if let Some(path) = cache_path.as_deref()
             && let Some(blobs) = load_shader_cache(path)
         {

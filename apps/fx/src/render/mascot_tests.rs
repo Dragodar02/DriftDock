@@ -33,15 +33,45 @@ fn effects_keep_their_shape_when_animation_parameters_change() -> Result<()> {
     for entry in [s!("capVertex"), s!("coverVertex"), s!("snowmanVertex"), s!("writingVertex")] {
         compile_from(picture, s!("picture.hlsl"), entry, s!("vs_4_0"))?;
     }
-    for entry in [
-        s!("lieFragment"), s!("showFragment"), s!("capFragment"), s!("copyFragment"), s!("snowmanFragment"), s!("writingFragment"),
-    ] {
+    for entry in [s!("lieFragment"), s!("showFragment"), s!("capFragment"), s!("copyFragment"), s!("snowmanFragment"), s!("writingFragment")] {
         compile_from(picture, s!("picture.hlsl"), entry, s!("ps_4_0"))?;
     }
     for side in [96, 120, 144] {
         check_effects(side, &code)?;
     }
     Ok(())
+}
+
+impl Surface {
+    /// Two 96-DIP quads on opaque black so the test can measure their edges independently of wallpaper.
+    pub(crate) fn draw_mascot_probe(&self, gpu: &Gpu) -> Result<()> {
+        unsafe {
+            let ctx = &gpu.context;
+            ctx.OMSetRenderTargets(Some(&[Some(self.target_view.clone())]), None);
+            ctx.ClearRenderTargetView(&self.target_view, &[0.0, 0.0, 0.0, 1.0]);
+            ctx.RSSetViewports(Some(&[D3D11_VIEWPORT { Width: 192.0, Height: 96.0, MaxDepth: 1.0, ..Default::default() }]));
+            ctx.RSSetState(&gpu.raster);
+            ctx.OMSetBlendState(&gpu.blend, None, u32::MAX);
+            ctx.IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
+            let mut data: Uniforms = std::mem::zeroed();
+            data.view_size = [192.0, 96.0];
+            data.scale = 1.0;
+            data.snowball_opacity = 1.0;
+            data.light = [1.0; 4];
+            gpu.write(&gpu.uniforms, &data)?;
+            let constants = [Some(gpu.uniforms.clone()), Some(gpu.placement.clone())];
+            ctx.VSSetConstantBuffers(0, Some(&constants));
+            ctx.PSSetConstantBuffers(0, Some(&constants));
+            ctx.VSSetShader(&gpu.santa_vertex, None);
+            for (shader, x, ground, padding) in [(&gpu.santa_aura_fragment, 48.0, 7.0, [0.65, 0.5]), (&gpu.snowball_fragment, 144.0, 0.5, [7.0, 0.0])]
+            {
+                gpu.write(&gpu.placement, &Placement { anchor: [x, 0.0], size: [96.0; 2], angle: 0.0, ground, padding })?;
+                ctx.PSSetShader(shader, None);
+                ctx.Draw(4, 0);
+            }
+            self.swap_chain.Present(1, DXGI_PRESENT(0)).ok()
+        }
+    }
 }
 
 fn check_effects(side: u32, code: &Code) -> Result<()> {
@@ -117,13 +147,7 @@ fn check_effects(side: u32, code: &Code) -> Result<()> {
         let render = |shader: &ID3D11PixelShader, span, ground| -> Result<Vec<u8>> {
             let mut mapped = D3D11_MAPPED_SUBRESOURCE::default();
             ctx.Map(&placement, 0, D3D11_MAP_WRITE_DISCARD, 0, Some(&mut mapped))?;
-            mapped.pData.cast::<Placement>().write(Placement {
-                anchor: [48.0, 0.0],
-                size: [96.0; 2],
-                angle: 0.0,
-                ground,
-                padding: span,
-            });
+            mapped.pData.cast::<Placement>().write(Placement { anchor: [48.0, 0.0], size: [96.0; 2], angle: 0.0, ground, padding: span });
             ctx.Unmap(&placement, 0);
             ctx.ClearRenderTargetView(&view, &[0.0; 4]);
             ctx.PSSetShader(shader, None);
