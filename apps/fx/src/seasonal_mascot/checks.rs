@@ -3,6 +3,36 @@ use super::*;
 fn actors() -> impl Iterator<Item = MascotKind> {
     driftdock_ipc::CHARACTERS.iter().copied().filter(|k| *k != MascotKind::Santa)
 }
+#[test]
+fn rotation_keeps_separate_bags_and_cooldowns() {
+    let mut m = SeasonalMascot::new(73);
+    let zone = Some(DockZone { left: 100., right: 750., top: 50. });
+    for k in [MascotKind::Penguin, MascotKind::Bee, MascotKind::Penguin] {
+        m.step(k, 0.05, zone, [0.; 4], None, false, SantaInput::default());
+        let index = driftdock_ipc::CHARACTERS.iter().position(|v| *v == k).unwrap();
+        let Mood::Scene(id) = m.mood else { panic!("missing dedicated scene") };
+        let active = skills(k)[id];
+        let only = Options { disabled: !(1 << id), ..Default::default() };
+        assert!(m.bags[index].next(skills(k), conditions(12), only, 0.5).is_none());
+        assert!(active.cooldown > 0.);
+    }
+}
+#[test]
+fn every_actor_has_stable_distinct_ids_and_preview_settings() {
+    for k in actors() {
+        let mut settings = driftdock_ipc::DriftDockSettings::default();
+        for (i, s) in skills(k).iter().enumerate() {
+            assert_eq!(skills(k).iter().filter(|v| v.id == s.id).count(), 1);
+            let name = format!("{k:?}.{}", s.id);
+            settings.mascot_config.preview_at = 42;
+            settings.mascot_config.preview_skill = name.clone();
+            settings.mascot_config.disabled_skills = vec![name];
+            let opt = Options::from_settings(&settings, k);
+            assert_eq!(opt.preview, Some((42, i)));
+            assert_eq!(opt.disabled, 1 << i);
+        }
+    }
+}
 fn conditions(hour: u32) -> Context {
     Context { hour, rain: true, near: true, fast: true, wave: true, click: true, pet: true, music: true, idle: 400., dock: true }
 }
