@@ -27,13 +27,24 @@ fn sprite_atlases_are_premultiplied() {
 
 #[test]
 fn effects_keep_their_shape_when_animation_parameters_change() -> Result<()> {
+    // Exercise every FX entry point without reading or writing the user's shader cache.
+    let code = Code::from_blobs(Code::compile_all()?);
+    let picture = include_str!("../picture.hlsl");
+    for entry in [s!("capVertex"), s!("coverVertex"), s!("snowmanVertex"), s!("writingVertex")] {
+        compile_from(picture, s!("picture.hlsl"), entry, s!("vs_4_0"))?;
+    }
+    for entry in [
+        s!("lieFragment"), s!("showFragment"), s!("capFragment"), s!("copyFragment"), s!("snowmanFragment"), s!("writingFragment"),
+    ] {
+        compile_from(picture, s!("picture.hlsl"), entry, s!("ps_4_0"))?;
+    }
     for side in [96, 120, 144] {
-        check_effects(side)?;
+        check_effects(side, &code)?;
     }
     Ok(())
 }
 
-fn check_effects(side: u32) -> Result<()> {
+fn check_effects(side: u32, code: &Code) -> Result<()> {
     unsafe {
         let (mut device, mut context) = (None, None);
         D3D11CreateDevice(
@@ -79,15 +90,10 @@ fn check_effects(side: u32) -> Result<()> {
         )?;
         ctx.RSSetState(raster.as_ref());
         ctx.IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
-        let vs = vertex_shader(&device, &compile(s!("santaVertex"), s!("vs_4_0"))?)?;
+        let vs = vertex_shader(&device, &code.santa_vertex)?;
         ctx.VSSetShader(&vs, None);
-        let ps = |entry| pixel_shader(&device, &compile(entry, s!("ps_4_0"))?);
-        let ball = ps(s!("snowballFragment"))?;
-        let halo = ps(s!("santaAuraFragment"))?;
-        if side == 96 {
-            ps(s!("spriteFragment"))?;
-        }
-        let _atlas = ps(s!("santaFragment"))?;
+        let ball = pixel_shader(&device, &code.snowball_fragment)?;
+        let halo = pixel_shader(&device, &code.santa_aura_fragment)?;
         let uniforms = dynamic_buffer(&device, size_of::<Uniforms>(), D3D11_BIND_CONSTANT_BUFFER)?;
         let placement = dynamic_buffer(&device, size_of::<Placement>(), D3D11_BIND_CONSTANT_BUFFER)?;
         let constants = [Some(uniforms.clone()), Some(placement.clone())];

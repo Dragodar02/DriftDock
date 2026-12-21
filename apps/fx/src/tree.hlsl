@@ -44,6 +44,12 @@ float treeNoise(float x) {
     return lerp(treeHash(i), treeHash(i + 1.0), f * f * (3.0 - 2.0 * f));
 }
 
+// A collapsed branch or a flat distance field has no preferred direction.
+float2 treeDirection(float2 v) {
+    float d = dot(v, v);
+    return d > 1e-12 ? v * rsqrt(max(d, 1e-12)) : float2(0.0, 1.0);
+}
+
 float boughProfile(float s) {
     float rise = saturate(s / 0.25);
     return 0.25 + 0.75 * rise * rise * (3.0 - 2.0 * rise) * pow(max(1.0 - s, 0.0), 0.7);
@@ -99,7 +105,7 @@ BoughOut boughVertex(Piece p, uint vid : SV_VertexID) {
         center.y += span * sideways * (0.1 * s * s * s - 0.07 * s * (1.0 - s));
         slope.y += span * sideways * (0.3 * s * s - 0.07 + 0.14 * s);
     }
-    float2 tangent = normalize(slope);
+    float2 tangent = treeDirection(slope);
     float2 normal = float2(-tangent.y, tangent.x);
     if (dot(normal, p.d.xy) < 0.0) normal = -normal;
     float spread = p.b.z * 0.5 + p.d.z + 3.0;
@@ -107,7 +113,7 @@ BoughOut boughVertex(Piece p, uint vid : SV_VertexID) {
     float2 world = center + normal * across;
     BoughOut o;
     o.position = toClip(world);
-    o.uv = float2(s, 0.5 - across / p.b.z);
+    o.uv = float2(s, 0.5 - across / max(p.b.z, 1e-4));
     o.world = world;
     o.across = across;
     o.a = p.a;
@@ -130,7 +136,7 @@ float4 boughFragment(BoughOut i) : SV_Target {
         float y = 6.0 + 146.0 * s;
         float reach = (10.0 + 62.0 * pow(saturate(1.0 - (y - 14.0) / 134.0), 1.1)) * 0.42;
         reach *= 0.85 + 0.3 * treeNoise(y * 0.35 + floor(i.across * 0.25) * 5.0);
-        float cover = smoothstep(reach + 1.0, reach * 0.8, abs(i.across)) * smoothstep(0.0, 0.08, s) * (1.0 - smoothstep(0.86, 0.99, s));
+        float cover = (1.0 - smoothstep(reach * 0.8, reach + 1.0, abs(i.across))) * smoothstep(0.0, 0.08, s) * (1.0 - smoothstep(0.86, 0.99, s));
         if (cover <= 0.0) discard;
         float3 color = float3(0.03, 0.075, 0.045) * daylight + garland * 0.18;
         return float4(color * cover, cover);
@@ -138,7 +144,7 @@ float4 boughFragment(BoughOut i) : SV_Target {
     if (i.c.w > 0.5) {
         float s = i.uv.x;
         float halfWidth = width * 0.5 * (1.0 - 0.7 * s);
-        float cover = smoothstep(halfWidth + aa, halfWidth - aa, abs(i.across)) * (1.0 - smoothstep(0.9, 1.0, s));
+        float cover = (1.0 - smoothstep(halfWidth - aa, halfWidth + aa, abs(i.across))) * (1.0 - smoothstep(0.9, 1.0, s));
         if (cover <= 0.0) discard;
         float bark = treeNoise(i.world.y * 0.8 + floor((i.across / max(halfWidth, 0.5) + 1.0) * 2.5) * 13.0);
         float rounded = 1.0 - pow(saturate(abs(i.across - halfWidth * 0.3) / max(halfWidth * 1.3, 0.01)), 2.0);
@@ -171,7 +177,7 @@ float4 boughFragment(BoughOut i) : SV_Target {
     float4 snow = float4(0.0, 0.0, 0.0, 0.0);
     if (thick > 0.12) {
         float bottom = -1.2 - thick * 0.3 + (treeNoise(s * 8.0 + i.c.y * 11.0) - 0.5) * 0.9;
-        float cover = smoothstep(thick + aa, thick - aa, above) * smoothstep(bottom - aa, bottom + aa, above);
+        float cover = (1.0 - smoothstep(thick - aa, thick + aa, above)) * smoothstep(bottom - aa, bottom + aa, above);
         float height = saturate((above - bottom) / max(thick - bottom, 0.01));
         float3 shadow = lerp(float3(0.68, 0.75, 0.87), shadowTint.rgb, shadowTint.a);
         float3 color = lerp(shadow, float3(0.97, 0.98, 1.0), smoothstep(0.05, 0.8, height));
@@ -234,25 +240,25 @@ float2 rotated(float2 p, float angle) {
 // A glass ball on a thread: lit from the upper left, with the garland's bulbs mirrored in it.
 float4 baubleAt(float2 p, DecorOut i, float aa) {
     float2 center = i.a.xy;
-    float r = i.a.z;
+    float r = max(i.a.z, 1e-4);
     float2 pivot = i.c.xy;
     float3 base = i.b.rgb;
     float seed = i.b.w;
     float3 daylight = lerp(float3(1.0, 1.0, 1.0), light.rgb, 0.8);
-    float2 up = normalize(pivot - center + float2(0.0, 1e-3));
+    float2 up = treeDirection(pivot - center);
     float2 side = float2(up.y, -up.x);
 
     float cord = segmentDistance(p, center + up * r * 1.15, pivot);
-    float4 color = float4(float3(0.75, 0.6, 0.3) * daylight, 0.85) * smoothstep(0.32 + aa, 0.32 - aa, cord);
+    float4 color = float4(float3(0.75, 0.6, 0.3) * daylight, 0.85) * (1.0 - smoothstep(0.32 - aa, 0.32 + aa, cord));
 
     float2 local = float2(dot(p - center, side), dot(p - center, up)) / r;
-    float cap = smoothstep(0.27 + aa / r, 0.27 - aa / r, abs(local.x)) * smoothstep(0.8, 0.84, local.y) * smoothstep(1.2 + aa / r, 1.2 - aa / r, local.y);
+    float cap = (1.0 - smoothstep(0.27 - aa / r, 0.27 + aa / r, abs(local.x))) * smoothstep(0.8, 0.84, local.y) * (1.0 - smoothstep(1.2 - aa / r, 1.2 + aa / r, local.y));
     float3 gold = lerp(float3(0.55, 0.42, 0.18), float3(1.0, 0.88, 0.55), 0.5 + 0.5 * sin(local.x * 18.0)) * daylight;
     color = over(float4(gold * cap, cap), color);
 
     float2 q = (p - center) / r;
     float d = length(q);
-    float cover = smoothstep(1.0 + aa / r, 1.0 - aa / r, d);
+    float cover = (1.0 - smoothstep(1.0 - aa / r, 1.0 + aa / r, d));
     if (cover <= 0.0) return color;
     float3 n = float3(q, sqrt(max(1.0 - d * d, 0.0)));
     float3 toward = normalize(float3(-0.55, 0.65, 0.55));
@@ -264,7 +270,7 @@ float4 baubleAt(float2 p, DecorOut i, float aa) {
     ball = lerp(ball, sky * lerp(float3(1.0, 1.0, 1.0), base, 0.55), 0.18 + 0.5 * fresnel);
     if (seed > 0.62) {
         // A frosted band around its middle.
-        float band = smoothstep(0.2, 0.14, abs(q.y + 0.05 - 0.1 * q.x));
+        float band = (1.0 - smoothstep(0.14, 0.2, abs(q.y + 0.05 - 0.1 * q.x)));
         float glitter = step(0.86, treeHash(floor(p.x * 3.0) * 17.0 + floor(p.y * 3.0) * 3.1 + floor(time * 3.0)));
         ball = lerp(ball, float3(0.95, 0.93, 0.88) * (0.75 + 0.25 * diffuse) + glitter * 0.4, band * 0.85);
     }
@@ -284,7 +290,7 @@ float4 baubleAt(float2 p, DecorOut i, float aa) {
 // A bulb on the garland: a lit glass drop under its socket, glowing. One behind the tree only glows through it.
 float4 bulbAt(float2 p, DecorOut i, float aa) {
     float2 d = p - i.a.xy;
-    float size = i.a.z;
+    float size = max(i.a.z, 1e-4);
     float3 hue = i.b.rgb;
     float bright = i.b.w;
     float halo = exp(-dot(d, d) / (size * size * 7.0)) * 0.55 + exp(-dot(d, d) / (size * size * 1.4)) * 0.5;
@@ -292,7 +298,7 @@ float4 bulbAt(float2 p, DecorOut i, float aa) {
         float glow = halo * bright * 0.45;
         return float4(hue * glow, glow * 0.15);
     }
-    float body = smoothstep(1.0 + aa / size, 1.0 - aa / size, length((d + float2(0.0, size * 0.15)) / float2(size * 0.72, size * 0.95)));
+    float body = (1.0 - smoothstep(1.0 - aa / size, 1.0 + aa / size, length((d + float2(0.0, size * 0.15)) / float2(size * 0.72, size * 0.95))));
     float3 hot = lerp(hue, float3(1.0, 1.0, 1.0), 0.45 * bright) * (0.45 + 0.7 * bright);
     float4 color = float4(hot * body, body);
     float glow = halo * bright;
@@ -316,13 +322,13 @@ float starDistance(float2 p, float r, float inner) {
 
 // The star on top: faceted gold, glowing, with a slow glint.
 float4 starAt(float2 p, DecorOut i, float aa) {
-    float size = i.a.z;
+    float size = max(i.a.z, 1e-4);
     float angle = i.a.w;
     float2 d = p - i.a.xy;
     d = float2(cos(angle) * d.x + sin(angle) * d.y, -sin(angle) * d.x + cos(angle) * d.y);
     float sd = starDistance(d, size, 0.42);
-    float cover = smoothstep(aa, -aa, sd);
-    float theta = atan2(d.y, d.x) - 1.5707963;
+    float cover = (1.0 - smoothstep(-aa, aa, sd));
+    float theta = (dot(d, d) > 0.0 ? atan2(d.y, d.x) : 0.0) - 1.5707963;
     float facet = frac(theta * 5.0 / 6.2831853 + 0.5);
     float lit = facet < 0.5 ? 1.05 : 0.72;
     float centre = exp(-dot(d, d) / (size * size * 0.15));
@@ -366,22 +372,22 @@ float4 presentAt(float2 p, DecorOut i, float aa) {
     float3 face = paper;
     if (style == 0) {
         float2 cell = frac(local / 6.0 + float2(0.0, floor(local.x / 6.0) * 0.5)) - 0.5;
-        face = lerp(face, float3(0.98, 0.95, 0.9), smoothstep(0.2, 0.15, length(cell)));
+        face = lerp(face, float3(0.98, 0.95, 0.9), (1.0 - smoothstep(0.15, 0.2, length(cell))));
     } else if (style == 1) {
         float2 cell = frac(local / 7.0 + float2(floor(local.y / 7.0) * 0.5, 0.0)) - 0.5;
-        float sparkle = smoothstep(0.05, 0.0, abs(cell.x) * abs(cell.y) * 9.0 + length(cell) * 0.12 - 0.02);
+        float sparkle = (1.0 - smoothstep(0.0, 0.05, abs(cell.x) * abs(cell.y) * 9.0 + length(cell) * 0.12 - 0.02));
         face = lerp(face, float3(0.85, 0.88, 0.95), sparkle);
     } else {
         float stripe = frac((local.x + local.y) / 5.0);
-        face = lerp(face, float3(0.92, 0.75, 0.32), smoothstep(0.1, 0.16, stripe) * smoothstep(0.42, 0.36, stripe));
+        face = lerp(face, float3(0.92, 0.75, 0.32), smoothstep(0.1, 0.16, stripe) * (1.0 - smoothstep(0.36, 0.42, stripe)));
     }
 
     // The box: lit from the left, darker toward its bottom and in the lid's shadow.
-    float inside = smoothstep(width * 0.5 + aa, width * 0.5 - aa, abs(local.x)) * smoothstep(-aa, aa, local.y) * smoothstep(height + aa, height - aa, local.y);
-    float3 box = lerp(face, ribbon, smoothstep(band + aa, band - aa, abs(local.x)));
+    float inside = (1.0 - smoothstep(width * 0.5 - aa, width * 0.5 + aa, abs(local.x))) * smoothstep(-aa, aa, local.y) * (1.0 - smoothstep(height - aa, height + aa, local.y));
+    float3 box = lerp(face, ribbon, (1.0 - smoothstep(band - aa, band + aa, abs(local.x))));
     float shade = 1.08 - 0.3 * saturate(local.x / width + 0.5);
     shade *= 0.8 + 0.2 * saturate(local.y / height);
-    shade *= lerp(0.68, 1.0, smoothstep(height - 3.0, height - 6.0, local.y));
+    shade *= lerp(0.68, 1.0, (1.0 - smoothstep(height - 6.0, height - 3.0, local.y)));
     float3 lights = garlandLight(p, 18.0);
     float4 color = float4((box * shade * daylight + lights * 0.25) * inside, inside);
 
@@ -393,9 +399,9 @@ float4 presentAt(float2 p, DecorOut i, float aa) {
     float c = cos(lid), s = sin(lid);
     q = float2(c * q.x + s * q.y, -s * q.x + c * q.y);
     float span = width + 2.0 * overhang;
-    float lidCover = smoothstep(-aa, aa, q.x) * smoothstep(span + aa, span - aa, q.x) * smoothstep(-aa, aa, q.y) * smoothstep(thickness + aa, thickness - aa, q.y);
+    float lidCover = smoothstep(-aa, aa, q.x) * (1.0 - smoothstep(span - aa, span + aa, q.x)) * smoothstep(-aa, aa, q.y) * (1.0 - smoothstep(thickness - aa, thickness + aa, q.y));
     float lidX = q.x - span * 0.5;
-    float3 top = lerp(face, ribbon, smoothstep(band + aa, band - aa, abs(lidX)));
+    float3 top = lerp(face, ribbon, (1.0 - smoothstep(band - aa, band + aa, abs(lidX))));
     float lidShade = (1.12 - 0.3 * saturate(q.x / span)) * lerp(0.9, 1.12, smoothstep(thickness - 1.4, thickness - 0.6, q.y));
     float4 lidColor = float4((top * lidShade * daylight + lights * 0.25) * lidCover, lidCover);
 
@@ -405,10 +411,10 @@ float4 presentAt(float2 p, DecorOut i, float aa) {
         float t = saturate(q.x / span) * 2.0 - 1.0;
         float lumps = 0.8 + 0.2 * treeNoise(q.x * 0.7 + i.b.w * 30.0);
         float rise = snowDepth * lumps * sqrt(max(1.0 - pow(abs(t), 6.0), 0.0));
-        float snowCover = smoothstep(thickness - 1.0 - aa, thickness - 1.0 + aa, q.y) * smoothstep(thickness + rise + aa, thickness + rise - aa, q.y)
-                        * smoothstep(-0.5 - aa, -0.5 + aa, q.x) * smoothstep(span + 0.5 + aa, span + 0.5 - aa, q.x);
+        float snowCover = smoothstep(thickness - 1.0 - aa, thickness - 1.0 + aa, q.y) * (1.0 - smoothstep(thickness + rise - aa, thickness + rise + aa, q.y))
+                        * smoothstep(-0.5 - aa, -0.5 + aa, q.x) * (1.0 - smoothstep(span + 0.5 - aa, span + 0.5 + aa, q.x));
         float3 shadow = lerp(float3(0.7, 0.77, 0.88), shadowTint.rgb, shadowTint.a);
-        float3 white = lerp(shadow, float3(0.97, 0.98, 1.0), smoothstep(thickness, thickness + rise, q.y + 0.6));
+        float3 white = lerp(shadow, float3(0.97, 0.98, 1.0), smoothstep(thickness, thickness + max(rise, 1e-4), q.y + 0.6));
         snow = float4((white * daylight + lights * 0.5) * snowCover, snowCover);
     }
 
@@ -422,11 +428,11 @@ float4 presentAt(float2 p, DecorOut i, float aa) {
         float turn = -flip * 0.45;
         float2 e = float2(cos(turn) * loopAt.x + sin(turn) * loopAt.y, -sin(turn) * loopAt.x + cos(turn) * loopAt.y);
         float ring = length(e / float2(bowSize, bowSize * 0.62));
-        float loopCover = smoothstep(1.0 + aa / bowSize, 1.0 - aa / bowSize, ring) * smoothstep(0.42 - aa / bowSize, 0.42 + aa / bowSize, ring);
+        float loopCover = (1.0 - smoothstep(1.0 - aa / bowSize, 1.0 + aa / bowSize, ring)) * smoothstep(0.42 - aa / bowSize, 0.42 + aa / bowSize, ring);
         float3 tone = ribbon * (0.75 + 0.35 * saturate(0.5 - e.y / bowSize));
         bow = over(float4(tone * daylight * loopCover, loopCover), bow);
     }
-    float centre = smoothstep(bowSize * 0.32 + aa, bowSize * 0.32 - aa, length(knot));
+    float centre = (1.0 - smoothstep(bowSize * 0.32 - aa, bowSize * 0.32 + aa, length(knot)));
     bow = over(float4(ribbon * 0.85 * daylight * centre, centre), bow);
     return over(bow, over(snow, over(lidColor, color)));
 }
@@ -502,10 +508,10 @@ float4 armAt(float2 p, DecorOut i, float aa) {
     }
     float radius = 3.6 + 0.9 * along;
     float4 color = float4(0.0, 0.0, 0.0, 0.0);
-    float sleeve = smoothstep(radius + aa, radius - aa, best);
+    float sleeve = (1.0 - smoothstep(radius - aa, radius + aa, best));
     if (sleeve > 0.0) {
         float across = best / radius;
-        float lit = saturate(0.5 + 0.5 * dot(normalize(p - nearest + float2(1e-4, 1e-4)), normalize(float2(-0.6, 0.8))) * across);
+        float lit = saturate(0.5 + 0.5 * dot(treeDirection(p - nearest), normalize(float2(-0.6, 0.8))) * across);
         float3 velvet = lerp(float3(0.42, 0.02, 0.04), float3(0.86, 0.12, 0.13), lit) * (1.0 - 0.25 * across * across);
         velvet += float3(0.25, 0.08, 0.08) * pow(lit, 6.0) * across;
         color = float4(velvet * daylight * sleeve, sleeve);
@@ -514,11 +520,12 @@ float4 armAt(float2 p, DecorOut i, float aa) {
     float2 cuffFrom = wrist - direction * 5.5;
     float2 cuffTo = wrist - direction * 0.8;
     float2 around = p - (cuffFrom + cuffTo) * 0.5;
-    float fluff = 0.9 * treeNoise(atan2(around.y, around.x) * 6.0 + length(around) * 1.5);
-    float cuff = smoothstep(6.0 + fluff + aa, 6.0 + fluff - aa, segmentDistance(p, cuffFrom, cuffTo));
+        float phase = dot(around, around) > 0.0 ? atan2(around.y, around.x) : 0.0;
+        float fluff = 0.9 * treeNoise(phase * 6.0 + length(around) * 1.5);
+    float cuff = (1.0 - smoothstep(6.0 + fluff - aa, 6.0 + fluff + aa, segmentDistance(p, cuffFrom, cuffTo)));
     if (cuff > 0.0) {
         float tufts = treeNoise(p.x * 1.7 + treeNoise(p.y * 1.9) * 3.0);
-        float shade = 0.72 + 0.16 * tufts + 0.14 * saturate(dot(normalize(around + float2(1e-4, 1e-4)), normalize(float2(-0.6, 0.8))));
+        float shade = 0.72 + 0.16 * tufts + 0.14 * saturate(dot(treeDirection(around), normalize(float2(-0.6, 0.8))));
         color = over(float4(float3(0.98, 0.96, 0.92) * shade * daylight * cuff, cuff), color);
     }
     // The glove.
@@ -528,14 +535,14 @@ float4 armAt(float2 p, DecorOut i, float aa) {
     float2 shape = glove(q, grip);
     float d = shape.x * 1.25;
     float e = 0.15;
-    float2 normal = normalize(float2(glove(q + float2(e, 0.0), grip).x - shape.x, glove(q + float2(0.0, e), grip).x - shape.x) + 1e-5);
+    float2 normal = treeDirection(float2(glove(q + float2(e, 0.0), grip).x - shape.x, glove(q + float2(0.0, e), grip).x - shape.x));
     float2 lightAt = rotated(normalize(float2(-0.6, 0.8)), turn);
     if (direction.x < 0.0) lightAt.y = -lightAt.y;
     float rim = saturate(-d / 1.2);
     float shade = 0.78 + 0.22 * saturate(dot(normal, lightAt) * (1.0 - rim) + rim * 0.6);
-    float fill = smoothstep(aa, -aa, d);
-    float outline = max(smoothstep(0.45 + aa, 0.45 - aa, abs(d + 0.2)) * 0.55,
-                        smoothstep(0.3 + aa, 0.3 - aa, shape.y * 1.25) * smoothstep(-0.2, -0.6, d) * 0.35);
+    float fill = (1.0 - smoothstep(-aa, aa, d));
+    float outline = max((1.0 - smoothstep(0.45 - aa, 0.45 + aa, abs(d + 0.2))) * 0.55,
+                        (1.0 - smoothstep(0.3 - aa, 0.3 + aa, shape.y * 1.25)) * (1.0 - smoothstep(-0.6, -0.2, d)) * 0.35);
     float3 white = float3(0.98, 0.97, 0.95) * shade;
     float4 gloveColor = float4(lerp(white, float3(0.45, 0.42, 0.44), outline) * daylight * fill, fill);
     color = over(gloveColor, color);
@@ -599,7 +606,7 @@ float4 sparkFragment(SparkOut i) : SV_Target {
     }
     float bright = i.shape.x;
     float trail = i.shape.y;
-    float size = i.shape.z;
+    float size = max(i.shape.z, 1e-4);
     if (i.shape.w > 0.5) {
         float d = length(i.local) / size;
         float glow = exp(-d * d * 2.5) * 0.22 * max(bright, 0.0);

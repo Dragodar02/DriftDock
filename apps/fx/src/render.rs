@@ -1511,6 +1511,15 @@ impl Code {
             return Ok(CODE.get_or_init(|| Code::from_blobs(blobs)));
         }
 
+        let blobs = Self::compile_all()?;
+        log!("shaders: compiled {} DXBC blobs", blobs.len());
+        if let Some(path) = cache_path.as_deref() {
+            save_shader_cache(path, &blobs);
+        }
+        Ok(CODE.get_or_init(|| Code::from_blobs(blobs)))
+    }
+
+    fn compile_all() -> Result<Vec<Vec<u8>>> {
         let specs: [(bool, &'static str, &'static str); SHADER_COUNT] = [
             (false, "spriteVertex\0", "vs_4_0\0"),
             (false, "spriteFragment\0", "ps_4_0\0"),
@@ -1538,18 +1547,14 @@ impl Code {
             (false, "snowballFragment\0", "ps_4_0\0"),
         ];
 
-        // Compile once sequentially (d3dcompiler_47 is safest single-threaded) and persist DXBC to disk.
+        // Compile sequentially (d3dcompiler_47 is safest single-threaded).
         let mut blobs = Vec::with_capacity(SHADER_COUNT);
         for &(is_tree, entry, target) in &specs {
             let e = PCSTR(entry.as_ptr());
             let t = PCSTR(target.as_ptr());
             blobs.push(if is_tree { compile_tree(e, t)? } else { compile(e, t)? });
         }
-        log!("shaders: compiled {} and cached DXBC", blobs.len());
-        if let Some(path) = cache_path.as_deref() {
-            save_shader_cache(path, &blobs);
-        }
-        Ok(CODE.get_or_init(|| Code::from_blobs(blobs)))
+        Ok(blobs)
     }
 }
 

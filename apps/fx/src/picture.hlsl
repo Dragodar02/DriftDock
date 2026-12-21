@@ -31,7 +31,7 @@ SamplerState tiled : register(s1);
 
 // Snow falling between here and far things veils them: the farther, the more they take the colour of the distance.
 float veiled(float near) {
-    return veil * pow(1.0 - near, 1.6);
+    return veil * pow(max(1.0 - near, 0.0), 1.6);
 }
 
 float hash(float2 p) {
@@ -42,7 +42,7 @@ float hash(float2 p) {
 
 // Far off, the air between softens snow toward the light of the sky: the farther, the paler.
 float3 hazed(float3 color, float3 tint, float near) {
-    return lerp(color, tint * 0.92, pow(1.0 - near, 1.5) * 0.45);
+    return lerp(color, tint * 0.92, pow(max(1.0 - near, 0.0), 1.5) * 0.45);
 }
 
 struct CoverOut {
@@ -178,7 +178,7 @@ CapOut capVertex(float4 column : COLUMN, uint vid : SV_VertexID) {
     CapOut output;
     output.position = float4(p / viewSize * 2.0 - 1.0, 0.0, 1.0);
     output.world = p;
-    output.lie = float4(y - surface, (y - foot) / sunk, thick, mountain);
+    output.lie = float4(y - surface, (y - foot) / max(sunk, 1e-4), thick, mountain);
     return output;
 }
 
@@ -247,7 +247,7 @@ SnowmanOut snowmanVertex(uint vid : SV_VertexID) {
 float4 snowmanFragment(SnowmanOut input) : SV_Target {
     float4 color = artTexture.Sample(trilinear, input.uv);
     // A ball cut out of the body: nothing of the others round it.
-    if (partCut.w > 0.0) color *= 1.0 - smoothstep(partCut.z * 0.96, partCut.z, distance(input.local, partCut.xy));
+    if (partCut.w > 0.0 && partCut.z > 0.0) color *= 1.0 - smoothstep(partCut.z * 0.96, partCut.z, distance(input.local, partCut.xy));
     if (color.a < 0.003) discard;
     // Hidden behind whatever in the picture is nearer than he is.
     float ahead = reliefTexture.SampleLevel(trilinear, float2(input.world.x / viewSize.x, 1.0 - input.world.y / viewSize.y), 0.0).a;
@@ -255,7 +255,7 @@ float4 snowmanFragment(SnowmanOut input) : SV_Target {
     if (shown <= 0.0) discard;
     // Lit as the snow is where he stands, and paler with the air between the farther off he is.
     float3 rgb = color.rgb / color.a * figureTint.rgb;
-    rgb = lerp(rgb, figureTint.rgb * 0.92, pow(1.0 - figureTint.w, 1.5) * 0.45);
+    rgb = lerp(rgb, figureTint.rgb * 0.92, pow(max(1.0 - figureTint.w, 0.0), 1.5) * 0.45);
     float a = color.a * shown * partAlpha;
     return float4(rgb * a, a);
 }

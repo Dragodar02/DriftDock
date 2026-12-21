@@ -151,7 +151,7 @@ float4 petalAt(float2 r, float seed, float flip, float alpha, float warm, float 
     color *= 0.94 + 0.08 * frac(seed * 31.7);
     color *= 0.9 + 0.1 * smoothstep(0.0, 0.12, inside);
     // Its fine veins show only where the petal is drawn big enough to hold them; small, they only blur it.
-    float detail = smoothstep(0.03, 0.012, edge);
+    float detail = (1.0 - smoothstep(0.012, 0.03, edge));
     float vein = 0.5 + 0.5 * cos(atan2(r.y, r.x + 0.9) * 26.0);
     color *= 1.0 - 0.035 * vein * smoothstep(0.1, 0.5, t) * detail;
     // A slightly darker line a pixel wide all round: the outline reads crisp however small the petal.
@@ -227,13 +227,13 @@ float4 blossomAt(float2 uv, float3 normal, float seed, float spin, float nz, flo
     float3 lit = (0.86 + 0.14 * abs(nz)) * lerp(float3(1.0, 1.0, 1.0), light.rgb, 0.4);
     if (front > 0.0) {
         float ray = cos(a * 16.0 + seed * 13.0);
-        float stamens = smoothstep(0.75, 1.0, ray) * smoothstep(0.38, 0.3, d) * smoothstep(0.06, 0.1, d) * 0.7 * alpha;
+        float stamens = smoothstep(0.75, 1.0, ray) * (1.0 - smoothstep(0.3, 0.38, d)) * smoothstep(0.06, 0.1, d) * 0.7 * alpha;
         color = over(float4(lerp(float3(0.93, 0.46, 0.62), float3(0.66, 0.42, 0.36), wither) * lit * stamens, stamens), color);
         float tip = 0.3 + 0.1 * frac(sin(floor(a * 16.0 / 6.2832 + 0.5) * 12.9898 + seed * 78.2) * 43758.5);
-        float anthers = smoothstep(0.92, 1.0, ray) * smoothstep(0.05, 0.02, abs(d - tip)) * alpha;
+        float anthers = smoothstep(0.92, 1.0, ray) * (1.0 - smoothstep(0.02, 0.05, abs(d - tip))) * alpha;
         color = over(float4(lerp(float3(0.97, 0.62, 0.22), float3(0.66, 0.5, 0.32), wither) * lit * anthers, anthers), color);
     }
-    float heart = smoothstep(px, -px, d - (front > 0.0 ? 0.1 : 0.14)) * alpha;
+    float heart = (1.0 - smoothstep(-px, px, d - (front > 0.0 ? 0.1 : 0.14))) * alpha;
     float3 middle = front > 0.0 ? lerp(float3(0.78, 0.2, 0.42), float3(0.55, 0.3, 0.26), wither) : float3(0.5, 0.18, 0.2);
     return over(float4(lerp(middle * lit, candle, warm * 0.45) * heart, heart), color);
 }
@@ -288,7 +288,7 @@ float4 flowerAt(float2 p, float seed, float spin, float face, float direction, f
         stalk = min(stalk, length(p - previous - segment * h));
         previous = knot;
     }
-    float stem = smoothstep(0.06 + 1.2 * px, 0.06 - 1.2 * px, stalk) * alpha * smoothstep(0.02, 0.15, length(end));
+    float stem = (1.0 - smoothstep(0.06 - 1.2 * px, 0.06 + 1.2 * px, stalk)) * alpha * smoothstep(0.02, 0.15, length(end));
     float4 stalkColor = float4(lerp(lerp(float3(0.66, 0.24, 0.28), float3(0.5, 0.34, 0.26), wither) * lit, candle, warm * 0.45) * stem, stem);
     return nz > 0.0 ? over(color, stalkColor) : over(stalkColor, color);
 }
@@ -321,11 +321,11 @@ float4 bladeAt(float2 q, float seed, int kind, float facing, float alpha, float 
     color *= 0.86 + 0.26 * frac(seed * 31.7);
     // Mottling and freckles show only where the leaf is drawn big enough to hold them; at the size it shows on the
     // desktop, a pixel or two across a freckle, they only blur it, and aren't worked out at all.
-    float detail = smoothstep(0.03, 0.012, pixel);
+    float detail = (1.0 - smoothstep(0.012, 0.03, pixel));
     [branch] if (detail > 0.0) {
         color *= 1.0 + detail * (0.2 * leafNoise(q * 7.0 + seed * 41.0) - 0.1);
         float2 cell = floor(q * 16.0 + seed * 9.0);
-        float freckle = step(0.93, hash(cell + 3.1)) * smoothstep(0.32, 0.12, length(frac(q * 16.0 + seed * 9.0) - 0.5));
+        float freckle = step(0.93, hash(cell + 3.1)) * (1.0 - smoothstep(0.12, 0.32, length(frac(q * 16.0 + seed * 9.0) - 0.5)));
         color = lerp(color, color * 0.55, freckle * 0.6 * detail);
     }
     color = lerp(color, color * 0.6, (1.0 - smoothstep(0.0, 0.05, inside)) * 0.45);
@@ -615,10 +615,10 @@ float4 hangingAt(SpriteOut i, float2 p) {
     float rim = smoothstep(0.45, 1.0, body);
     float tiny = 1.0 - smoothstep(3.0, 9.0, i.rain.z);
     float darkA = 0.07 + 0.38 * rim * (0.55 + 0.45 * saturate(-e.y)) + 0.22 * tiny;
-    float crescent = (1.0 - smoothstep(0.55, 0.92, length(e))) * smoothstep(-0.05, -0.7, e.y) * smoothstep(0.75, 0.2, abs(e.x)) * 0.5;
+    float crescent = (1.0 - smoothstep(0.55, 0.92, length(e))) * (1.0 - smoothstep(-0.7, -0.05, e.y)) * (1.0 - smoothstep(0.2, 0.75, abs(e.x))) * 0.5;
     float2 g = e - float2(-0.3, 0.38);
     float glint = exp(-dot(g, g) / 0.035) * 0.95;
-    float sheen = smoothstep(0.7, 0.97, body) * 0.22 * lerp(0.3, 1.0, smoothstep(0.2, -0.6, e.y));
+    float sheen = smoothstep(0.7, 0.97, body) * 0.22 * lerp(0.3, 1.0, (1.0 - smoothstep(-0.6, 0.2, e.y)));
     return lensColor(darkA, saturate(crescent + glint + sheen), inside, i.alpha);
 }
 
@@ -669,7 +669,7 @@ float4 glassDropAt(SpriteOut i, float2 p, float2 head, float2 axis, float run) {
     // Spray is finer still: its glint shows on a dark window, its rim hardly on a light one.
     float rimmed = i.rain.x > 3.5 ? 0.4 : 1.0;
     float darkA = (0.07 + 0.38 * rim * (0.55 + 0.45 * saturate(-q.y)) + 0.22 * tiny) * (1.0 - along * 0.5) * rimmed;
-    float crescent = (1.0 - smoothstep(0.55, 0.92, d)) * smoothstep(-0.05, -0.7, q.y) * smoothstep(0.75, 0.2, abs(q.x)) * 0.5;
+    float crescent = (1.0 - smoothstep(0.55, 0.92, d)) * (1.0 - smoothstep(-0.7, -0.05, q.y)) * (1.0 - smoothstep(0.2, 0.75, abs(q.x))) * 0.5;
     float2 g = q - float2(-0.3, 0.38);
     float glint = exp(-dot(g, g) / 0.035) * 0.95;
     return lensColor(darkA, saturate(crescent * (1.0 - along) + glint), inside, i.alpha);
@@ -848,7 +848,7 @@ float ghostShape(float2 p, float t, float4 ghost, float4 pose, float2 mood, out 
     q.x += lean * 0.14 * max(q.y - ground, 0.0);
     side = 0.17 + pow(max(0.22 - q.y, 0.0), 1.3) * 0.35;
     float sheet = q.y > 0.22 ? 0.17 - length(q - float2(0.0, 0.22)) : side - abs(q.x);
-    float skirt = ground + 0.07 * smoothstep(0.45, 0.0, abs(p.x)) - p.y;
+    float skirt = ground + 0.07 * (1.0 - smoothstep(0.0, 0.45, abs(p.x))) - p.y;
     float meld = max(0.05 - abs(sheet - skirt), 0.0) / 0.05;
     float formed = max(sheet, skirt) + meld * meld * 0.05 * 0.25;
     // Paws hang tucked into its sides until it throws them up to say boo, holds one out for a sign or a throw,
@@ -883,7 +883,7 @@ float ghostShape(float2 p, float t, float4 ghost, float4 pose, float2 mood, out 
             joint = next;
         }
     }
-    return lerp(ground + heap * smoothstep(0.34, 0.0, abs(p.x)) - p.y, formed, shaped);
+    return lerp(ground + heap * (1.0 - smoothstep(0.0, 0.34, abs(p.x))) - p.y, formed, shaped);
 }
 
 // A ghost's colour where `ghostShape` put this pixel `inside` it, `slope` being how that changes across the screen.
@@ -895,14 +895,14 @@ float4 ghostColor(SpriteOut i, float2 p, float2 q, float side, float cover, floa
     // Its middle reaches down into the drift, hiding the drift's bright edge where the two meet, and fades out
     // lower down and to the sides.
     float under = ground - p.y;
-    float sunk = (1.0 - smoothstep(0.05, 0.11, under)) * smoothstep(0.45, 0.25, abs(p.x));
+    float sunk = (1.0 - smoothstep(0.05, 0.11, under)) * (1.0 - smoothstep(0.25, 0.45, abs(p.x)));
     float a = smoothstep(0.0, 0.02, inside) * max(1.0 - smoothstep(-0.015, 0.0, under), sunk);
     if (a < 0.002) discard;
 
     // Lit as the drifts are: bright at its surface, shaded deeper in and on the sides turned from the light.
     float depth = max(inside, 0.0) * i.mood.z;
     float lit = length(slope) > 0.0 ? dot(normalize(-slope), normalize(float2(-0.5, 1.0))) : 1.0;
-    float folds = (0.5 + 0.5 * sin(q.x / side * 7.5 + sin(q.y * 5.0 + t * 0.9) * 0.8)) * smoothstep(0.18, -0.2, q.y) * shaped;
+    float folds = (0.5 + 0.5 * sin(q.x / side * 7.5 + sin(q.y * 5.0 + t * 0.9) * 0.8)) * (1.0 - smoothstep(-0.2, 0.18, q.y)) * shaped;
     float shade = (1.0 - exp(-depth / 30.0)) * 0.32 + (1.0 - lit) * 0.6 * exp(-depth / 5.0) + folds * 0.18;
     float3 shadow = lerp(float3(0.72, 0.78, 0.88), shadowTint.rgb, shadowTint.a);
     float3 surface = lerp(float3(0.925, 0.94, 0.965), min(shadowTint.rgb * 1.18, float3(1.0, 1.0, 1.0)), shadowTint.a * 0.2);
@@ -935,7 +935,7 @@ float4 ghostColor(SpriteOut i, float2 p, float2 q, float side, float cover, floa
     for (int n = 0; n < 2; n++) {
         float s = float(n) * 2.0 - 1.0;
         float2 e = q - float2(s * 0.065, 0.24);
-        float glare = lerp(1.0, smoothstep(0.004, -0.004, e.y - (0.006 + 0.7 * s * e.x)), anger);
+        float glare = lerp(1.0, (1.0 - smoothstep(-0.004, 0.004, e.y - (0.006 + 0.7 * s * e.x))), anger);
         eyes = max(eyes, (1.0 - smoothstep(0.75, 1.0, length(e / eye))) * glare);
         float2 from = float2(s * 0.02, 0.266);
         float2 brow = float2(s * 0.105, 0.302) - from;
@@ -1012,7 +1012,7 @@ float4 spriteFragment(SpriteOut i) : SV_Target {
     float r = length(d) / max(i.radius, 0.001);
     float shading = 0.0;
     if (i.lump > 0.0) {
-        float angle = atan2(d.y, d.x) + i.spin;
+        float angle = (dot(d, d) > 0.0 ? atan2(d.y, d.x) : 0.0) + i.spin;
         r /= 1.0 + 0.14 * sin(3.0 * angle) + 0.08 * sin(5.0 * angle + i.lump * 21.0) + 0.05 * sin(2.0 * angle + i.lump * 9.0);
         shading = saturate(dot(d / max(i.radius, 0.001), float2(0.45, -0.6))) * 0.4;
     }
@@ -1239,7 +1239,7 @@ float4 pileFragment(PileOut i) : SV_Target {
         if (isDock || isWindow) {
             float puff = (smoothNoise(grain.x * 0.09 + 13.7) - 0.5) * 0.14;
             color = lerp(color, float3(0.97, 0.985, 1.0), saturate((isDock ? 0.28 : 0.18) + puff));
-            float lip = smoothstep(bottomEdge + (isDock ? 7.5 : 5.0), bottomEdge, ly);
+            float lip = (1.0 - smoothstep(bottomEdge, bottomEdge + (isDock ? 7.5 : 5.0), ly));
             color = lerp(color, float3(0.72, 0.80, 0.92), lip * (isDock ? 0.40 : 0.28));
             if (isDock && footprintCount > 0 && thickness > 2.0) {
                 float inBounds = smoothstep(0.0, 1.0, level - ly) * smoothstep(0.0, 1.0, ly - bottomEdge);
@@ -1262,10 +1262,10 @@ float4 pileFragment(PileOut i) : SV_Target {
                         float dFore = length((q - float2(1.8, 0.0)) / float2(3.4, 1.95)) - 1.0;
                         float dHeel = length((q - float2(-2.6, 0.0)) / float2(2.1, 1.65)) - 1.0;
                         float d = min(dFore, dHeel);
-                        float inside = smoothstep(0.20, -0.32, d) * fade;
+                        float inside = (1.0 - smoothstep(-0.32, 0.20, d)) * fade;
                         float shadeBias = saturate(0.65 + 0.35 * (q.y / 2.0) - 0.20 * (q.x * dir / 4.0));
                         color = lerp(color, float3(0.44, 0.57, 0.75), inside * shadeBias * 0.74);
-                        float rimMask = smoothstep(0.55, 0.08, abs(d - 0.12)) * saturate(-q.y * 0.7 + 0.3) * fade;
+                        float rimMask = (1.0 - smoothstep(0.08, 0.55, abs(d - 0.12))) * saturate(-q.y * 0.7 + 0.3) * fade;
                         color = lerp(color, float3(0.99, 0.995, 1.0), rimMask * 0.36);
                     }
                 }
@@ -1381,7 +1381,7 @@ float4 garlandFragment(SignOut i) : SV_Target {
 
     // Anti-aliased thin dark-slate wire with crisp winter glint
     float wireDist = abs(dy - wireY);
-    float wireAlpha = smoothstep(1.35, 0.35, wireDist) * 0.78;
+    float wireAlpha = (1.0 - smoothstep(0.35, 1.35, wireDist)) * 0.78;
     float3 rgb = float3(0.11, 0.14, 0.19) * wireAlpha;
     float alpha = wireAlpha;
 
@@ -1402,7 +1402,7 @@ float4 garlandFragment(SignOut i) : SV_Target {
 
         // Tiny dark brass socket right where bulb meets wire
         float2 sd = float2(x - bx, dy - (bWireY + 1.1));
-        float sock = smoothstep(1.6, 0.7, length(sd * float2(1.0, 0.9)));
+        float sock = (1.0 - smoothstep(0.7, 1.6, length(sd * float2(1.0, 0.9))));
         rgb = lerp(rgb, float3(0.16, 0.18, 0.22), sock * 0.9);
         alpha = max(alpha, sock * 0.85);
 
@@ -1452,8 +1452,8 @@ float4 garlandFragment(SignOut i) : SV_Target {
         glowAlpha = max(glowAlpha, halo * 0.65);
 
         // Crisp pear-drop glass bulb + bright white filament core
-        float bulb = smoothstep(2.65, 1.45, r);
-        float core = smoothstep(1.45, 0.2, length(d + float2(0.3, 0.4)));
+        float bulb = (1.0 - smoothstep(1.45, 2.65, r));
+        float core = (1.0 - smoothstep(0.2, 1.45, length(d + float2(0.3, 0.4))));
         float3 bulbCol = lerp(col * (0.85 + 0.25 * bright), float3(1.0, 0.99, 0.94), core * 0.8);
         rgb = rgb * (1.0 - bulb) + bulbCol * bulb;
         alpha = max(alpha, bulb * 0.96);
@@ -1491,14 +1491,14 @@ float4 auroraFragment(SignOut i) : SV_Target {
             sumRgb += fcol * (halo + core);
             sumA = max(sumA, saturate((halo * 0.65 + core) * (signSpan.x * 4.5)));
         }
-        float env = smoothstep(0.0, 0.08, u) * smoothstep(1.0, 0.92, u) * smoothstep(1.0, 0.72, v);
+        float env = smoothstep(0.0, 0.08, u) * (1.0 - smoothstep(0.92, 1.0, u)) * (1.0 - smoothstep(0.72, 1.0, v));
         float a = saturate(sumA * env);
         if (a <= 0.003) discard;
         return float4(sumRgb * env * min(1.0, signSpan.x * 4.5), a);
     }
 
     // Smooth horizontal edge taper + airy vertical curtain falloff
-    float envX = smoothstep(0.0, 0.14, u) * smoothstep(1.0, 0.86, u);
+    float envX = smoothstep(0.0, 0.14, u) * (1.0 - smoothstep(0.86, 1.0, u));
     float envY = smoothstep(0.0, 0.14, v) * exp(-v * 2.55);
 
     // Two slow drifting silk-curtain waves
