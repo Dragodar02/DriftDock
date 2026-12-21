@@ -160,6 +160,7 @@ fn run_loop(commands: &Receiver<Command>, links: &Links, mut settings: Settings)
     apply_driftdock_preset_to_settings(&dd_settings, WEATHER_NONE, &mut settings);
     let mut autopilot = Autopilot::new(dd_settings.autopilot.clone());
     let mut bridge_ctl = BridgeReader::open();
+    let mut observed_revision = dd_settings.revision;
     let mut last_running = dd_settings.fx_enabled;
     let mut manual_paused = false;
     let mut last_weather_cond: u8 = WEATHER_NONE;
@@ -457,7 +458,13 @@ fn run_loop(commands: &Receiver<Command>, links: &Links, mut settings: Settings)
             let cur_weather = bridge_snap.map_or(WEATHER_NONE, |b| b.weather_condition);
             let weather_changed = dd_settings.weather_sync && cur_weather != last_weather_cond;
             let cur_mtime = std::fs::metadata(&dd_path).and_then(|m| m.modified()).ok();
-            let rev_bumped = bridge_snap.is_some_and(|b| b.settings_rev > dd_settings.revision);
+            // A stale bridge can be ahead of a restored profile. Process each hint once,
+            // otherwise every idle tick resets autopilot's poll timer and restarts the effects.
+            let rev_bumped = bridge_snap.is_some_and(|b| {
+                let changed = b.settings_rev != observed_revision && b.settings_rev > dd_settings.revision;
+                observed_revision = b.settings_rev;
+                changed && crate::smoke_seconds().is_none()
+            });
             if cur_mtime != dd_mtime || rev_bumped || weather_changed {
                 dd_mtime = cur_mtime;
                 last_weather_cond = cur_weather;
@@ -472,7 +479,7 @@ fn run_loop(commands: &Receiver<Command>, links: &Links, mut settings: Settings)
                 let mode_changed = settings.picked.mode != prev_mode;
                 let screenshots_changed = settings.show_in_screenshots != prev_screenshots;
                 let primary_only_changed = settings.primary_monitor_only != prev_primary_only;
-                if hotkey_changed {
+                if hotkey_changed && crate::smoke_seconds().is_none() {
                     unsafe {
                         let _ = PostMessageW(
                             Some(HWND(links.controller as _)),

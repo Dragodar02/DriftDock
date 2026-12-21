@@ -70,7 +70,10 @@ impl Autopilot {
         }
         self.last_poll = Some(now);
 
-        let hit = self.detect_trigger();
+        self.transition(now, self.detect_trigger())
+    }
+
+    fn transition(&mut self, now: Instant, hit: Option<String>) -> Option<(bool, String)> {
         match hit {
             Some(why) => {
                 self.clear_since = None;
@@ -177,6 +180,21 @@ mod tests {
         assert_eq!(normalize_proc("Blender.EXE"), "blender");
         assert_eq!(normalize_proc("  cs2  "), "cs2");
         assert_eq!(normalize_proc("Adobe Substance 3D Painter.exe"), "adobe substance 3d painter");
+    }
+
+    #[test]
+    fn fullscreen_and_games_hold_pause_until_the_grace_period_ends() {
+        let mut ap = Autopilot::new(AutopilotConfig::default());
+        let start = Instant::now();
+        for reason in ["D3D fullscreen", "game:demo", "3d:demo"] {
+            assert!(ap.transition(start, Some(reason.into())).unwrap().0);
+            assert!(ap.transition(start, None).is_none());
+            assert!(ap.is_paused());
+            assert!(ap.transition(start + EXIT_GRACE / 2, Some(reason.into())).is_none());
+            assert!(ap.transition(start + EXIT_GRACE, None).is_none());
+            assert!(!ap.transition(start + EXIT_GRACE * 2, None).unwrap().0);
+            assert!(!ap.is_paused());
+        }
     }
 
     #[test]

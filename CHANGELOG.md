@@ -2,6 +2,12 @@
 
 All notable changes to **DriftDock** are documented in this file.
 
+## Unreleased
+
+- Check GitHub for stable DriftDock releases at most once a day. Downloads require an explicit browser action.
+- Copy system details with GPU and DPI without including user paths, app lists or locations.
+- Preserve corrupt preferences before resetting them, collect rotating logs under DriftDock and avoid refreshing FX every second after a profile restore.
+
 ## [1.3.0] — Santa Giant Snowball Roll, Twinkling Star Aura & Primary-Display-Only FX
 
 ### Added

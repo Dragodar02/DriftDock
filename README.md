@@ -111,6 +111,12 @@ Settings → System → Check for updates is on by default. When you open Settin
 
 Drafts and prereleases are ignored. Settings announces a newer stable version once. Its **Download** button remains available under System and opens the GitHub release page in your browser. Nothing is downloaded or installed automatically. Connection failures are silent.
 
+### FX diagnostics
+
+Autopilot can pause FX during fullscreen D3D, games and rendering applications. Use Settings → Seasons & FX to configure the process lists. Covered displays stop drawing after a short fade. The Dock and FX logs rotate under `%LOCALAPPDATA%\DriftDock\logs`. Malformed settings are copied to a numbered `.corrupt` backup before defaults are restored.
+
+After building FX, run `.\packaging\Test-FxSmoke.ps1 -Measure -Warmup 12` in PowerShell on an interactive Windows desktop. The script starts a separate instance with a temporary profile, checks the adapter and three seconds of process lifetime, waits for a clean exit and checks the FX log. It leaves the log in the reported temporary folder. CPU is process time divided by wall time and logical processor count. The GPU reading is the mean of the busiest 3D engine for that PID at each sample. Integer counters may round small loads to zero.
+
 ### Architecture
 
 ```text
