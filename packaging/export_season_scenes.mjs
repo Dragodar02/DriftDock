@@ -110,6 +110,32 @@ for(let band=0;band<6;band++)for(let a=0;a<3.15;a+=.025){
 }
 caption('Ribbit','RIB!')
 caption('Kva','КВА!')
+frame('Petal')
+oval(19,22,13,19,'e959a5');oval(20,20,11,17,'ffb5d4')
+line(17,9,21,30,cream,2)
+frame('Paw')
+oval(20,25,16,15,cream);oval(20,26,10,8,pink)
+for(let x=6;x<36;x+=10){oval(x,12,5,7,cream);oval(x,12,3,4,pink)}
+frame('Icon')
+box(2,2,36,39,'6860b2',194);box(5,5,30,33,'adbbff',205)
+oval(20,20,11,12,cream);oval(20,20,7,8,blue)
+frame('Sun')
+for(let y=0;y<44;y++)for(let x=0;x<40;x++){
+ const r=Math.hypot((x-20)/20,(y-22)/22)
+ if(r<1)dot(x,y,'ffe270',Math.floor(189*(1-r*r)**2))
+}
+frame('Laser');oval(20,22,17,18,'ff1139',141);oval(20,22,12,12,'ff0036');oval(20,22,5,6,white)
+frame('Carton')
+box(3,5,34,37,ink);box(5,6,30,34,'cc8245');box(2,5,36,9,'efa856')
+box(16,6,7,13,cream);box(23,29,9,7,'ffc680');box(25,31,5,2,wood)
+frame('Moon')
+oval(20,21,18,19,cream);oval(11,23,4,4,'efcca3');oval(25,32,5,4,'efcca3')
+frame('Kitten')
+oval(20,30,13,13,ink);oval(19,17,15,11,ink)
+for(let i=0;i<11;i++){box(6,1+i,1+i,2,ink);box(33-i,1+i,1+i,2,ink)}
+box(11,16,4,5,gold);box(24,16,4,5,gold)
+caption('Meow','MEOW')
+caption('Miau','МЯУ!')
 // Character props
 const sheet = Buffer.alloc(40*44*4*frames.size)
 let n=0

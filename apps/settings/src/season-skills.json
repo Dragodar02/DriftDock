@@ -44,5 +44,13 @@
     {"id":"choir","uk":"Кумкання-хор","en":"Croaking choir","min":5,"max":8,"cooldown":120,"weight":6,"when":"music","edge":false},
     {"id":"boat","uk":"Листок-човник","en":"Leaf boat","min":6,"max":8,"cooldown":240,"weight":2,"when":"any","edge":false},
     {"id":"rainbow","uk":"Веселка після дощу","en":"After the rain","min":6,"max":8,"cooldown":360,"weight":1,"when":"rain","edge":false}
+  ],
+  "cat": [
+    {"id":"petal","uk":"Ловля пелюсток","en":"Petal catch","min":3,"max":4,"cooldown":90,"weight":6,"when":"any","edge":false},
+    {"id":"icon","uk":"Скидає іконку","en":"Nudge an icon","min":3,"max":4,"cooldown":180,"weight":2,"when":"any","edge":false},
+    {"id":"sun","uk":"Дзен на сонці","en":"Sunny loaf","min":8,"max":10,"cooldown":240,"weight":5,"when":"day","edge":false},
+    {"id":"laser","uk":"Погоня за лазером","en":"Laser chase","min":5,"max":7,"cooldown":180,"weight":2,"when":"any","edge":true},
+    {"id":"box","uk":"Коробка","en":"Box surprise","min":7,"max":7,"cooldown":300,"weight":2,"when":"any","edge":false},
+    {"id":"concert","uk":"Нічний концерт","en":"Moonlight concert","min":6,"max":8,"cooldown":360,"weight":1,"when":"evening","edge":true}
   ]
 }

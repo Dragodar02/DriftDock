@@ -3,6 +3,7 @@
 
 mod fox;
 mod frog;
+mod cat;
 pub mod demo;
 pub mod planner;
 pub mod props;
@@ -337,14 +338,20 @@ impl SeasonalMascot {
             match kind {
                 MascotKind::Fox=>fox::draw(&mut scene,i),
                 MascotKind::Frog=>frog::draw(&mut scene,i),
+                MascotKind::Cat=>cat::draw(&mut scene,i),
                 _=>{}
             }
             self.x=scene.body.x.clamp(min_x,max_x);
+        }
+        if self.tuning.speech_bubbles&&matches!(self.mood,Mood::Scene(10))&&kind==MascotKind::Fox&&scene.t>0.4&&scene.t<0.7{
+            scene.prop(props::Prop::Zzz,scene.body.x+13.*scale,scene.body.y+44.*scale,23.,22.);
         }
         if self.tuning.speech_bubbles&&matches!(self.mood,Mood::Petted)&&self.mood_timer>0.5 {
             let caption=match (kind,scene.uk){
                 (MascotKind::Frog,true)=>props::Prop::Kva,
                 (MascotKind::Frog,false)=>props::Prop::Ribbit,
+                (MascotKind::Cat,true)=>props::Prop::Miau,
+                (MascotKind::Cat,false)=>props::Prop::Meow,
                 (MascotKind::Fox,true)=>props::Prop::FoxUa,
                 (MascotKind::Fox,false)=>props::Prop::Yip,
                 (_,true)=>props::Prop::Vit,

@@ -29,7 +29,17 @@ pub enum Prop {
     Rainbow,
     Ribbit,
     Kva,
+    Petal,
+    Paw,
+    Icon,
+    Sun,
+    Laser,
+    Carton,
+    Moon,
+    Kitten,
+    Meow,
+    Miau,
 }
-pub const COUNT: u32 = 27;
+pub const COUNT: u32 = 37;
 pub const RGBA: &[u8] = include_bytes!("props.bin");
 const _: () = assert!(RGBA.len() == COUNT as usize * 40 * 44 * 4);
