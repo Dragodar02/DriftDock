@@ -33,6 +33,51 @@ fn every_actor_has_stable_distinct_ids_and_preview_settings() {
         }
     }
 }
+#[test]
+fn motion_strips_have_unique_walk_action_and_localized_frames() {
+    let atlases: [&[u8; 132 * 40 * 44 * 4]; 8] = [
+        include_bytes!("fox_motion.bin"),
+        include_bytes!("frog_motion.bin"),
+        include_bytes!("cat_motion.bin"),
+        include_bytes!("penguin_motion.bin"),
+        include_bytes!("bee_motion.bin"),
+        include_bytes!("hedgehog_motion.bin"),
+        include_bytes!("chameleon_motion.bin"),
+        include_bytes!("ghost_motion.bin"),
+    ];
+    for sheet in atlases {
+        for strip in 0..=12 {
+            let start = if strip == 0 { 0 } else { 12 + (strip - 1) * 10 };
+            let count = if strip == 0 { 12 } else { 10 };
+            let mut unique = std::collections::HashSet::new();
+            for frame in start..start + count {
+                let pixels: Vec<_> = sheet.chunks_exact(132 * 160).flat_map(|row| &row[frame * 160..(frame + 1) * 160]).copied().collect();
+                assert!(pixels.iter().any(|&v| v > 0));
+                assert!(unique.insert(pixels), "duplicate art in strip {strip}");
+            }
+        }
+    }
+}
+#[test]
+fn every_actor_reacts_with_a_localized_bubble_and_honours_speech_toggle() {
+    for k in actors() {
+        for uk in [false, true] {
+            let mut m = SeasonalMascot::new(71);
+            m.options.ukrainian = uk;
+            m.view.size = [800., 480.];
+            let zone = Some(DockZone { left: 100., right: 700., top: 68. });
+            // Ghost starts fully transparent in the edge peek. Tap a visible pose.
+            m.force = Some(if k == MascotKind::Ghost { 2 } else { 0 });
+            let tap = SantaInput { left_clicked: true, ..Default::default() };
+            let out = m.step(k, 0.016, zone, [0.; 4], Some((400., 80.)), true, tap);
+            let first = if uk { 122 } else { 127 };
+            assert!(out.layers.items.iter().flatten().any(|l| l.actor && (first..first + 5).contains(&l.sprite.frame)), "{k:?}");
+            m.tuning.speech_bubbles = false;
+            let out = m.step(k, 0.016, zone, [0.; 4], None, false, SantaInput::default());
+            assert!(out.layers.items.iter().flatten().all(|l| !l.actor || l.sprite.frame < 122));
+        }
+    }
+}
 fn conditions(hour: u32) -> Context {
     Context { hour, rain: true, near: true, fast: true, wave: true, click: true, pet: true, music: true, idle: 400., dock: true }
 }
