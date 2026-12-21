@@ -495,7 +495,7 @@ impl Gpu {
             let hedgehog_atlas = upload_seasonal(include_bytes!("seasonal_mascot/hedgehog_motion.bin"))?;
             let bee_atlas = upload_seasonal(include_bytes!("seasonal_mascot/bee_motion.bin"))?;
             let chameleon_atlas = upload_seasonal(include_bytes!("seasonal_mascot/chameleon_motion.bin"))?;
-            let ghost_atlas=upload_seasonal(seasonal_mascot::ghost::ATLAS)?;
+            let ghost_atlas = upload_seasonal(include_bytes!("seasonal_mascot/ghost_motion.bin"))?;
             let frog_atlas = upload_seasonal(include_bytes!("seasonal_mascot/frog_motion.bin"))?;
 
             let uniforms = dynamic_buffer(&device, size_of::<Uniforms>(), D3D11_BIND_CONSTANT_BUFFER)?;

@@ -63,6 +63,7 @@ pub fn style(kind:MascotKind)->u32 {
         MascotKind::Bee=>5,
         MascotKind::Hedgehog=>6,
         MascotKind::Chameleon=>7,
+        MascotKind::Ghost=>8,
         _=>0,
     }
 }

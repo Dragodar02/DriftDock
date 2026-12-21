@@ -7,7 +7,7 @@ import penguin from "../../fx/src/seasonal_mascot/penguin_motion.bin?url";
 import hedgehog from "../../fx/src/seasonal_mascot/hedgehog_motion.bin?url";
 import bee from "../../fx/src/seasonal_mascot/bee_motion.bin?url";
 import chameleon from "../../fx/src/seasonal_mascot/chameleon_motion.bin?url";
-import ghost from "../../fx/src/ghost_atlas.bin?url";
+import ghost from "../../fx/src/seasonal_mascot/ghost_motion.bin?url";
 import frog from "../../fx/src/seasonal_mascot/frog_motion.bin?url";
 
 const atlases = { santa, fox, cat, penguin, hedgehog, bee, chameleon, ghost, frog };
