@@ -5,7 +5,7 @@ import { SeasonSprite } from "./SeasonSprite";
 import catalogue from "./season-skills.json";
 
 type Actor = Exclude<MascotKind, "none">;
-const seasons = { santa: "winter", fox: "autumn", cat: "spring", frog: "summer" } as const;
+const seasons = { santa: "winter", fox: "autumn", cat: "spring", penguin: "winter", frog: "summer" } as const;
 const actors = Object.keys(seasons) as Actor[];
 export function currentActor(config: MascotConfig, seasonal: MascotKind, now: number): MascotKind {
   switch (config.characterMode) {
@@ -25,7 +25,7 @@ export function useMinute() {
   return minute;
 }
 function skills(actor: Actor) {
-  return actor === "santa" ? catalogue.santa : [...catalogue.common, ...catalogue[actor]];
+  return ["fox","cat","frog"].includes(actor) ? [...catalogue.common, ...catalogue[actor]] : catalogue[actor];
 }
 function toggle<T>(values: T[], id: T) {
   return values.includes(id) ? values.filter(item => item !== id) : [...values, id];

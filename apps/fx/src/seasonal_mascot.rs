@@ -2,6 +2,7 @@
 //! and Summer (Umbrella Frog) — rendered on the same GPU sprite pipeline as Santa.
 
 mod cat;
+pub mod penguin;
 pub mod demo;
 mod fox;
 mod frog;
@@ -439,6 +440,7 @@ impl SeasonalMascot {
                 MascotKind::Fox => fox::draw(&mut scene, i),
                 MascotKind::Frog => frog::draw(&mut scene, i),
                 MascotKind::Cat => cat::draw(&mut scene, i),
+                MascotKind::Penguin=>penguin::draw(&mut scene,i),
                 _ => {}
             }
             self.x = scene.body.x.clamp(min_x, max_x);

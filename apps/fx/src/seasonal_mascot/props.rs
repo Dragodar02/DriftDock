@@ -39,7 +39,12 @@ pub enum Prop {
     Kitten,
     Meow,
     Miau,
+    Ice,
+    Fish,
+    Snow,
+    Gull,
+    Scarf,
 }
-pub const COUNT: u32 = 37;
+pub const COUNT: u32 = 42;
 pub const RGBA: &[u8] = include_bytes!("props.bin");
 const _: () = assert!(RGBA.len() == COUNT as usize * 40 * 44 * 4);

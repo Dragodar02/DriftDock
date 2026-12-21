@@ -437,7 +437,7 @@ export const initialSection = () => invoke<string | null>("initial_section");
 // ============================================================================
 
 export type ParticleMode = "snow" | "autumn" | "blossom" | "rain" | "none";
-export type MascotKind = "santa" | "fox" | "cat" | "frog" | "none";
+export type MascotKind = "santa" | "fox" | "cat" | "penguin" | "frog" | "none";
 
 export interface SeasonPreset {
   id: string;

@@ -3,9 +3,10 @@ import type { MascotKind } from "./config";
 import santa from "../../fx/src/santa_atlas.bin?url";
 import fox from "../../fx/src/fox_atlas.bin?url";
 import cat from "../../fx/src/cat_atlas.bin?url";
+import penguin from "../../fx/src/penguin_atlas.bin?url";
 import frog from "../../fx/src/frog_atlas.bin?url";
 
-const atlases = { santa, fox, cat, frog };
+const atlases = { santa, fox, cat, penguin, frog };
 const sheets = new Map<string, Promise<ImageData>>();
 
 // Use the same 40×44 RGBA frames as the D3D renderer, without a second

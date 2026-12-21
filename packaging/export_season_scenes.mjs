@@ -155,6 +155,20 @@ function feet(f,h,c){
  const d=[2,0,-2,0,3,-2,0,1][f]
  oval(14-d,39+h,5,2,c);oval(26+d,39+h,5,2,c)
 }
+actor('penguin',(f,h)=>{
+ feet(f,h,'ffab35')
+ oval(20,25+h,13,15,'162c51');oval(19,15+h,13,12,'162c51')
+ oval(21,27+h,10,12,'d4efff')
+ for(let x of [16,25]){oval(x,16+h,6,8,white);eye(x,15+h,f)}
+ box(17,19+h,8,3,gold);box(19,22+h,4,1,'f89730')
+ oval(8,28+h,4,6+h,'234378');box(7,23+h,26,4,'ef4358');box(7,25+h,26,1,'ff806b')
+ box(12,5+h,17,3,'75e2fd');oval(20,5+h,7,3,'38b1ec');dot(24,16+h,white)
+})
+frame('Ice');box(2,7,36,32,'64bce4');box(2,4,36,27,'dcfaff');line(6,23,19,9,white,3)
+frame('Fish');oval(15,22,14,11,blue);oval(33,22,6,14,'62e5ca');eye(8,20,0);line(10,27,21,27,cream,2)
+frame('Snow');oval(20,22,19,19,'aeecff');oval(20,19,18,16,white)
+frame('Gull');line(1,7,19,23,white,4);line(19,23,35,6,white,4);oval(20,25,11,6,cream);box(30,22,8,3,gold)
+frame('Scarf');box(0,8,40,28,'ef4358');box(6,8,6,28,cream);box(17,8,4,28,gold)
 // Character props
 const sheet = Buffer.alloc(40*44*4*frames.size)
 let n=0
