@@ -17,7 +17,19 @@ pub enum Prop {
     Tail,
     Yip,
     FoxUa,
+    Pool,
+    Drop,
+    Ripple,
+    Fly,
+    Tongue,
+    Parasol,
+    Throat,
+    Pad,
+    Oar,
+    Rainbow,
+    Ribbit,
+    Kva,
 }
-pub const COUNT: u32 = 15;
+pub const COUNT: u32 = 27;
 pub const RGBA: &[u8] = include_bytes!("props.bin");
 const _: () = assert!(RGBA.len() == COUNT as usize * 40 * 44 * 4);

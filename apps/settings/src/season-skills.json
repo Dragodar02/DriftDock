@@ -36,5 +36,13 @@
     {"id":"spin","uk":"Хвіст-пропелер","en":"Tail spin","min":4,"max":4,"cooldown":180,"weight":2,"when":"any","edge":false},
     {"id":"stalk","uk":"Підкрадання до курсора","en":"Stalk the pointer","min":4,"max":6,"cooldown":180,"weight":2,"when":"near","edge":false},
     {"id":"nap","uk":"Тиха осінь","en":"Quiet autumn","min":8,"max":12,"cooldown":360,"weight":1,"when":"night","edge":false}
+  ],
+  "frog": [
+    {"id":"puddles","uk":"Стрибки по калюжах","en":"Puddle splash","min":10,"max":10,"cooldown":150,"weight":6,"when":"any","edge":false},
+    {"id":"bugs","uk":"Ловля комах","en":"Bug hunt","min":3,"max":4,"cooldown":90,"weight":6,"when":"any","edge":false},
+    {"id":"umbrella","uk":"Парасолька-вертоліт","en":"Umbrella flight","min":4,"max":5,"cooldown":180,"weight":2,"when":"any","edge":false},
+    {"id":"choir","uk":"Кумкання-хор","en":"Croaking choir","min":5,"max":8,"cooldown":120,"weight":6,"when":"music","edge":false},
+    {"id":"boat","uk":"Листок-човник","en":"Leaf boat","min":6,"max":8,"cooldown":240,"weight":2,"when":"any","edge":false},
+    {"id":"rainbow","uk":"Веселка після дощу","en":"After the rain","min":6,"max":8,"cooldown":360,"weight":1,"when":"rain","edge":false}
   ]
 }

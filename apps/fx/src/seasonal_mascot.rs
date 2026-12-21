@@ -2,6 +2,7 @@
 //! and Summer (Umbrella Frog) — rendered on the same GPU sprite pipeline as Santa.
 
 mod fox;
+mod frog;
 pub mod demo;
 pub mod planner;
 pub mod props;
@@ -335,12 +336,15 @@ impl SeasonalMascot {
             scene.body.x=scene.x;scene.body.y=scene.y;
             match kind {
                 MascotKind::Fox=>fox::draw(&mut scene,i),
+                MascotKind::Frog=>frog::draw(&mut scene,i),
                 _=>{}
             }
             self.x=scene.body.x.clamp(min_x,max_x);
         }
         if self.tuning.speech_bubbles&&matches!(self.mood,Mood::Petted)&&self.mood_timer>0.5 {
             let caption=match (kind,scene.uk){
+                (MascotKind::Frog,true)=>props::Prop::Kva,
+                (MascotKind::Frog,false)=>props::Prop::Ribbit,
                 (MascotKind::Fox,true)=>props::Prop::FoxUa,
                 (MascotKind::Fox,false)=>props::Prop::Yip,
                 (_,true)=>props::Prop::Vit,
