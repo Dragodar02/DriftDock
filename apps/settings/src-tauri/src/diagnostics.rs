@@ -100,13 +100,21 @@ fn gpu_name() -> String {
     use windows::Win32::Graphics::Dxgi::{CreateDXGIFactory1, IDXGIFactory1};
     // SAFETY: DXGI returns owned interfaces. Read only the adapter model, never its identifiers.
     let model = unsafe {
-        CreateDXGIFactory1::<IDXGIFactory1>().and_then(|factory| factory.EnumAdapters1(0))
+        CreateDXGIFactory1::<IDXGIFactory1>()
+            .and_then(|factory| factory.EnumAdapters1(0))
             .and_then(|adapter| adapter.GetDesc1())
     };
-    model.map_or_else(|_| "unknown".into(), |desc| {
-        let n = desc.Description.iter().position(|&c| c == 0).unwrap_or(desc.Description.len());
-        String::from_utf16_lossy(&desc.Description[..n])
-    })
+    model.map_or_else(
+        |_| "unknown".into(),
+        |desc| {
+            let n = desc
+                .Description
+                .iter()
+                .position(|&c| c == 0)
+                .unwrap_or(desc.Description.len());
+            String::from_utf16_lossy(&desc.Description[..n])
+        },
+    )
 }
 
 fn displays() -> String {
@@ -135,7 +143,14 @@ fn displays() -> String {
 // and future configuration fields must never leak into a clipboard report.
 fn public_settings(value: &Value) -> Value {
     let mut result = serde_json::Map::new();
-    for key in ["iconSize", "magnifiedSize", "magnification", "autoHide", "menuBar", "dockShimmer"] {
+    for key in [
+        "iconSize",
+        "magnifiedSize",
+        "magnification",
+        "autoHide",
+        "menuBar",
+        "dockShimmer",
+    ] {
         if let Some(v) = value.get(key).filter(|v| v.is_boolean() || v.is_number()) {
             result.insert(key.to_owned(), v.clone());
         }

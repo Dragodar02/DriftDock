@@ -6,8 +6,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod diagnostics;
-mod releases;
 mod navigation;
+mod releases;
 mod search;
 mod seasons;
 mod wallpapers;
@@ -212,7 +212,10 @@ async fn set_autostart(enabled: bool) -> Result<(), String> {
 
 #[tauri::command]
 async fn check_update() -> Option<releases::Notice> {
-    tauri::async_runtime::spawn_blocking(releases::check).await.ok().flatten()
+    tauri::async_runtime::spawn_blocking(releases::check)
+        .await
+        .ok()
+        .flatten()
 }
 
 #[tauri::command]
@@ -230,8 +233,7 @@ fn open_release_notes(tag: String) -> Result<(), String> {
 #[tauri::command]
 async fn open_repository() -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(|| {
-        launcher::open("https://github.com/Dragodar02/DriftDock")
-            .map_err(|error| error.to_string())
+        launcher::open("https://github.com/Dragodar02/DriftDock").map_err(|error| error.to_string())
     })
     .await
     .map_err(|error| error.to_string())?

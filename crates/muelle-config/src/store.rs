@@ -80,14 +80,20 @@ pub fn load(path: &Path) -> Result<Option<Config>, ConfigError> {
 /// Recover only malformed JSON. Transient I/O errors must not overwrite preferences.
 pub fn load_at_startup(path: &Path) -> Result<Option<Config>, ConfigError> {
     match load(path) {
-        Err(ConfigError::Parse { .. }) => update(path, |saved| Ok(saved.unwrap_or_default())).map(Some),
+        Err(ConfigError::Parse { .. }) => {
+            update(path, |saved| Ok(saved.unwrap_or_default())).map(Some)
+        }
         other => other,
     }
 }
 
 fn backup_corrupt(path: &Path) -> io::Result<()> {
     for index in 0..1000 {
-        let ext = if index == 0 { "json.corrupt".to_owned() } else { format!("json.corrupt.{index}") };
+        let ext = if index == 0 {
+            "json.corrupt".to_owned()
+        } else {
+            format!("json.corrupt.{index}")
+        };
         match File::create_new(path.with_extension(ext)) {
             Ok(mut backup) => {
                 backup.write_all(&fs::read(path)?)?;
@@ -118,11 +124,9 @@ pub fn update(
         // An unreadable file made every later save fail, so no setting could
         // change again (issue #98). Keep it for repair; start from defaults.
         Err(ConfigError::Parse { .. }) => {
-            backup_corrupt(path).map_err(|source| {
-                ConfigError::Io {
-                    path: path.to_owned(),
-                    source,
-                }
+            backup_corrupt(path).map_err(|source| ConfigError::Io {
+                path: path.to_owned(),
+                source,
             })?;
             None
         }

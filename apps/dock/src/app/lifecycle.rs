@@ -644,7 +644,11 @@ impl App {
             .ok()
             .map(|exe| {
                 let installed = exe.with_file_name("driftdock-settings.exe");
-                if installed.is_file() { installed } else { exe.with_file_name("muelle-settings.exe") }
+                if installed.is_file() {
+                    installed
+                } else {
+                    exe.with_file_name("muelle-settings.exe")
+                }
             })
             .filter(|path| path.exists());
         if let Some(settings) = settings

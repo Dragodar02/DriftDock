@@ -231,7 +231,10 @@ fn an_unreadable_file_is_set_aside_instead_of_blocking_every_save()
         fs::write(&path, [0xff, 0x80])?;
         assert_eq!(super::load_at_startup(&path)?, Some(Config::default()));
         assert_eq!(fs::read(path.with_extension("json.corrupt"))?, broken);
-        assert_eq!(fs::read(path.with_extension("json.corrupt.1"))?, [0xff, 0x80]);
+        assert_eq!(
+            fs::read(path.with_extension("json.corrupt.1"))?,
+            [0xff, 0x80]
+        );
         assert_eq!(load(&path)?, Some(Config::default()));
     }
     Ok(())

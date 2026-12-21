@@ -36,8 +36,12 @@ pub fn line(text: &str) {
         thread::Builder::new()
             .name("muelle-log".into())
             .spawn(move || {
-                let path = env::var_os("LOCALAPPDATA")
-                    .map(|folder| Path::new(&folder).join("DriftDock").join("logs").join("muelle.log"));
+                let path = env::var_os("LOCALAPPDATA").map(|folder| {
+                    Path::new(&folder)
+                        .join("DriftDock")
+                        .join("logs")
+                        .join("muelle.log")
+                });
                 for message in receiver {
                     match message {
                         Message::Line(now, text) => {

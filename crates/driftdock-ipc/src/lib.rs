@@ -492,8 +492,12 @@ pub fn custom_seasons_dir() -> PathBuf {
 /// Loads `DriftDockSettings` from `path`, returning defaults if missing or corrupt.
 #[must_use]
 pub fn load_settings_from(path: &Path) -> DriftDockSettings {
-    let Ok(bytes) = fs::read(path) else { return DriftDockSettings::default() };
-    if let Ok(settings) = serde_json::from_slice(bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&bytes)) {
+    let Ok(bytes) = fs::read(path) else {
+        return DriftDockSettings::default();
+    };
+    if let Ok(settings) =
+        serde_json::from_slice(bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&bytes))
+    {
         return settings;
     }
     let defaults = DriftDockSettings::default();
@@ -502,17 +506,31 @@ pub fn load_settings_from(path: &Path) -> DriftDockSettings {
 }
 
 fn settings_lock(path: &Path) -> std::io::Result<fs::File> {
-    let lock = fs::File::options().create(true).truncate(false).write(true).open(path.with_extension("json.lock"))?;
+    let lock = fs::File::options()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(path.with_extension("json.lock"))?;
     lock.lock()?;
     Ok(lock)
 }
 
-fn recover_settings(path: &Path, original: &[u8], defaults: &DriftDockSettings) -> std::io::Result<()> {
+fn recover_settings(
+    path: &Path,
+    original: &[u8],
+    defaults: &DriftDockSettings,
+) -> std::io::Result<()> {
     use std::io::Write;
     let _guard = settings_lock(path)?;
-    if fs::read(path)? != original { return Ok(()); }
+    if fs::read(path)? != original {
+        return Ok(());
+    }
     for i in 0..1000 {
-        let ext = if i == 0 { "json.corrupt".to_owned() } else { format!("json.corrupt.{i}") };
+        let ext = if i == 0 {
+            "json.corrupt".to_owned()
+        } else {
+            format!("json.corrupt.{i}")
+        };
         match fs::File::create_new(path.with_extension(ext)) {
             Ok(mut backup) => {
                 backup.write_all(original)?;
