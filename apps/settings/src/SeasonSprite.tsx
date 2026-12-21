@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import type { MascotKind } from "./config";
 import santa from "../../fx/src/santa_atlas.bin?url";
 import fox from "../../fx/src/seasonal_mascot/fox_motion.bin?url";
-import cat from "../../fx/src/cat_atlas.bin?url";
+import cat from "../../fx/src/seasonal_mascot/cat_motion.bin?url";
 import penguin from "../../fx/src/penguin_atlas.bin?url";
 import hedgehog from "../../fx/src/hedgehog_atlas.bin?url";
 import bee from "../../fx/src/bee_atlas.bin?url";
