@@ -72,7 +72,7 @@ export function textsFor(language: ResolvedLanguage): Texts {
 
 export const characterText = {
   uk: {
-    title: "Персонаж", active: "Активний", count: "анімацій", skills: "Скіли цього персонажа",
+    title: "Персонаж", active: "Активний", count: "анімацій", santaCount: "21 анімація", skills: "Скіли цього персонажа",
     run: "Показати скіл зараз", period: "Інтервал, хв", bySeason: "За сезоном",
     rotate: "Усі по черзі", off: "Вимкнено", fixed: "Обрати", paused: "Ефекти призупинено",
     seasons: { winter: "Зима", autumn: "Осінь", summer: "Літо", spring: "Весна" },
@@ -85,7 +85,7 @@ export const characterText = {
     },
   },
   en: {
-    title: "Character", active: "Active", count: "animations", skills: "Skills for this character",
+    title: "Character", active: "Active", count: "animations", santaCount: "21 animations", skills: "Skills for this character",
     run: "Play skill now", period: "Interval, min", bySeason: "By season",
     rotate: "Take turns", off: "Off", fixed: "Choose", paused: "Effects are paused",
     seasons: { winter: "Winter", autumn: "Autumn", summer: "Summer", spring: "Spring" },

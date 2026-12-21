@@ -74,7 +74,18 @@ In **Settings → Seasons & FX**, select a season and adjust mascot size (65–1
 
 Switching away from snow clears the white layer from the glass while keeping fallen petals and leaves. Turn off **Live Weather Sync** to keep precipitation tied to your selected season.
 
-Every built-in season has its own animated pixel-art mascot walking along the Dock.
+In **Character**, select a card to keep a character across seasons. **By season** follows the preset, **Take turns** rotates on a shared 1–1440 minute clock, and **Off** hides the mascot. Expand the skill list to disable individual actions. **Play skill now** requests a one-time action while FX is running and the dock is visible.
+
+![Character picker in Ukrainian](assets/screenshots/characters.png)
+
+| Character | Actions |
+|---|---|
+| Santa · 21 | Cookie, milk, nap, scroll, campfire, snowball, gaming, guitar, juggling, snow angel, fishing, music, snowman, snowball roll, Hopak, disco, breakdance, dab, flip, wiggle, wave |
+| Ginger Fox · 11 | Walk, rest, wave jump, petting, dance, burrow, leaf hunt, mushrooms, tail spin, stalk, autumn nap |
+| Umbrella Frog · 11 | Walk, rest, wave jump, petting, dance, puddles, bug hunt, umbrella flight, chorus, leaf boat, rainbow |
+| Sakura Cat · 11 | Walk, rest, wave jump, petting, dance, petal catch, mock icon, sunbeam, laser, box, moonlight concert |
+
+Regenerate props with `node packaging/export_season_scenes.mjs`. For an isolated visual test run `./packaging/Test-FxSmoke.ps1 -Seconds 180 -Warmup 15 -TestDock bottom -ShowSkills all -Settings '{"active":{"mascot":"fox","particleMode":"none"}}'`. The test writes transparent FX frames next to the temporary profile. Use `left` or `right` to simulate a side dock.
 
 | Action | Reaction |
 | :--- | :--- |

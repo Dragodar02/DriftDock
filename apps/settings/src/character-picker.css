@@ -16,15 +16,17 @@
 .cast-tile { --season-accent:var(--tone); color:var(--text); }
 .cast-picture { display:grid; grid-template-columns:1fr 44px 1fr; gap:3px; align-items:center; padding:9px; width:100%; box-sizing:border-box; background:linear-gradient(145deg,color-mix(in srgb,var(--tone) 28%,transparent),color-mix(in srgb,var(--tone) 10%,transparent)); }
 .cast-picture b,.cast-picture>span:first-child { font-size:10px; padding:3px 5px; background:var(--card); border-radius:9px; justify-self:start; }
-.cast-picture b { justify-self:end; background:var(--text); color:var(--segment); }
+.cast-picture b { justify-self:end; background:#234f91; color:#fff; }
 .cast-copy { display:grid; width:100%; padding:11px 12px 12px; gap:5px; grid-template-columns:1fr auto; box-sizing:border-box; align-items:center; }
 .cast-copy strong { font-size:13px; }
 .cast-copy small { color:var(--text-dim); font-size:11px; }
 .cast-copy span { grid-column:1/-1; line-height:1.45; font-size:12px; }
 .cast .season-sprite canvas { animation-play-state:running; }
+.cast .cast-play button:not(:disabled):hover { background:#173968; }
+.cast .cast-picture b { background:#184935; white-space:nowrap; }
 .cast .cast-enable { font-weight:600; }
 .cast-play select { flex:1; min-width:125px; }
-.cast-play button { background:var(--text); color:var(--segment); }
+.cast-play button { background:#234f91; color:#fff; }
 .cast-play button:disabled { opacity:.58; cursor:default; }
 .cast :is(select,option) { background:var(--segment); }
 .cast-list { display:grid; grid-template-columns:repeat(auto-fit,minmax(168px,1fr)); gap:9px; margin-top:12px; }

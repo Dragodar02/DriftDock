@@ -3,7 +3,6 @@ import type { MascotKind, MascotConfig } from "./config";
 import { characterText } from "./i18n";
 import { SeasonSprite } from "./SeasonSprite";
 import catalogue from "./season-skills.json";
-import "./character-picker.css";
 
 type Actor = Exclude<MascotKind, "none">;
 const seasons = { santa: "winter", fox: "autumn", cat: "spring", frog: "summer" } as const;
@@ -73,7 +72,7 @@ export function CharacterPicker({ language, config, active, enabled, onChange }:
           </div>
           <div className="cast-copy">
             <strong>{t.names[actor]}</strong>
-            <small>{skills(actor).length} {t.count}</small>
+            <small>{actor === "santa" ? t.santaCount : skills(actor).length + " " + t.count}</small>
             <span>{t.descriptions[actor]}</span>
           </div>
         </button>;
