@@ -7,9 +7,10 @@ import penguin from "../../fx/src/penguin_atlas.bin?url";
 import hedgehog from "../../fx/src/hedgehog_atlas.bin?url";
 import bee from "../../fx/src/bee_atlas.bin?url";
 import chameleon from "../../fx/src/chameleon_atlas.bin?url";
+import ghost from "../../fx/src/ghost_atlas.bin?url";
 import frog from "../../fx/src/frog_atlas.bin?url";
 
-const atlases = { santa, fox, cat, penguin, hedgehog, bee, chameleon, frog };
+const atlases = { santa, fox, cat, penguin, hedgehog, bee, chameleon, ghost, frog };
 const sheets = new Map<string, Promise<ImageData>>();
 
 // Use the same 40×44 RGBA frames as the D3D renderer, without a second

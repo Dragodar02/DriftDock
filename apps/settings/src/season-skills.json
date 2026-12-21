@@ -104,5 +104,18 @@
     {"id":"surf","uk":"Серфінг","en":"Surfing","min":5,"max":7,"cooldown":120,"weight":3,"when":"any","edge":false},
     {"id":"sneeze","uk":"Веселковий чх","en":"Rainbow sneeze","min":4,"max":5,"cooldown":300,"weight":1,"when":"any","edge":false},
     {"id":"lamp","uk":"Сон на лампі","en":"Lamp nap","min":7,"max":9,"cooldown":180,"weight":2,"when":"any","edge":false}
+  ],
+  "ghost": [
+    {"id":"peek","uk":"Визирає","en":"Peek","min":4,"max":5,"cooldown":45,"weight":6,"when":"any","edge":true},
+    {"id":"trail","uk":"Політ зі слідом","en":"Wavy trail","min":5,"max":7,"cooldown":40,"weight":6,"when":"any","edge":false},
+    {"id":"scare","uk":"Бу!","en":"Boo!","min":3,"max":5,"cooldown":60,"weight":5,"when":"any","edge":false},
+    {"id":"seek","uk":"Хованки","en":"Hide and seek","min":4,"max":6,"cooldown":45,"weight":5,"when":"any","edge":false},
+    {"id":"pumpkin","uk":"Ліхтар","en":"Pumpkin lantern","min":6,"max":8,"cooldown":90,"weight":4,"when":"any","edge":false},
+    {"id":"candy","uk":"Цукерка","en":"Candy raid","min":5,"max":7,"cooldown":65,"weight":5,"when":"any","edge":false},
+    {"id":"frost","uk":"Іній","en":"Frost breath","min":5,"max":6,"cooldown":80,"weight":4,"when":"any","edge":false},
+    {"id":"bat","uk":"Втеча від кажана","en":"Bat chase","min":4,"max":6,"cooldown":60,"weight":4,"when":"any","edge":false},
+    {"id":"twins","uk":"Танець привидів","en":"Ghost dance","min":5,"max":7,"cooldown":95,"weight":3,"when":"any","edge":false},
+    {"id":"book","uk":"Заклинання","en":"Spellbook","min":6,"max":8,"cooldown":110,"weight":3,"when":"any","edge":false},
+    {"id":"corner","uk":"Сон у кутку","en":"Corner nap","min":7,"max":9,"cooldown":180,"weight":2,"when":"any","edge":true}
   ]
 }

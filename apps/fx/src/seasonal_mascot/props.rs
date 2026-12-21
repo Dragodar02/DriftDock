@@ -57,7 +57,13 @@ pub enum Prop {
     Cone,
     Mat,
     Lamp,
+    Eyes,
+    Lantern,
+    Candy,
+    Bat,
+    Book,
+    Page,
 }
-pub const COUNT: u32 = 55;
+pub const COUNT: u32 = 61;
 pub const RGBA: &[u8] = include_bytes!("props.bin");
 const _: () = assert!(RGBA.len() == COUNT as usize * 40 * 44 * 4);

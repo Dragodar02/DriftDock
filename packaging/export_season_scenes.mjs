@@ -212,6 +212,24 @@ frame('Specs');box(1,11,38,5,ink);for(let x of [10,30]){oval(x,23,9,12,ink);line
 frame('Cone');for(let i=0;i<24;i++)box(8+i/2,20+i,24-i,1,gold);oval(20,14,16,13,pink)
 frame('Mat');box(1,4,38,36,cream);for(let x=3;x<39;x+=7)box(x,4,4,36,'ef6452')
 frame('Lamp');oval(20,17,17,16,'ffe389');box(13,30,14,12,wood);line(14,15,20,27,white,2);line(20,27,26,15,white,2)
+actor('ghost',(f,h)=>{
+ oval(20,19+h,15,16,'b4a1ed');box(5,19+h,30,15,'b4a1ed')
+ for(let j=0;j<3;j++)oval(10+j*10,33+h+(j+f)%3,5,5,'b4a1ed')
+ oval(20,19+h,13,14,'f0f3ff');box(7,19+h,26,13,'f0f3ff')
+ for(let j=0;j<3;j++)oval(11+j*9,31+h+(j+f)%3,4,5,'f0f3ff')
+ eye(16,18+h,f);eye(26,18+h,f);oval(21,24+h,2,1+f%3,ink)
+ box(10,22+h,4,2,pink);box(28,22+h,4,2,pink)
+})
+frame('Eyes');for(let x of [10,30]){oval(x,20,7,10,white);eye(x,20,1)}
+frame('Lantern');box(18,1,5,13,green)
+for(let x of [10,30,20])oval(x,24,9,16,x===20?'ff9c1b':'ea6929')
+for(let x of [10,25])box(x,18,6,6,cream)
+line(11,29,18,33,ink,2);line(18,33,29,28,ink,2)
+frame('Candy');box(1,11,38,22,pink);oval(20,22,12,16,cream);line(11,21,21,8,pink,3);line(16,34,30,16,pink,3)
+frame('Bat');for(let x of [9,31])oval(x,17,9,10,'7739ab');oval(20,24,9,12,ink);box(15,18,3,4,gold);box(23,18,3,4,gold)
+frame('Book');box(2,7,36,32,'8736aa');box(4,4,32,31,cream);line(19,5,19,33,wood,2)
+for(let y of [10,17,24]){box(6,y,10,2,wood);box(23,y,10,2,wood)}
+frame('Page');box(4,1,31,41,cream);for(let y of [8,17,26])box(9,y,22,2,wood)
 // Character props
 const sheet = Buffer.alloc(40*44*4*frames.size)
 let n=0
