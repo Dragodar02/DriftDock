@@ -54,7 +54,14 @@ pub struct SeasonalMascotOut {
     pub dirty: bool,
 }
 
+pub fn style(kind:MascotKind)->u32 {
+    match kind {
+        _=>0,
+    }
+}
 pub struct SeasonalMascot {
+    response:f32,
+    phrase:usize,
     pub view: View,
     pub options: Options,
     pub force: Option<usize>,
@@ -100,6 +107,7 @@ impl SeasonalMascot {
             view: View::default(),
             options: Options::default(),
             force: None,
+            response:0.,phrase:0,
             kind: MascotKind::None,
             bags: std::array::from_fn(|_| Bag::default()),
             tint: 0,
@@ -192,6 +200,7 @@ impl SeasonalMascot {
             self.cancel();
             return SeasonalMascotOut { dirty, ..Default::default() };
         };
+        let style=style(kind);
         let list = skills(kind);
         let cursor = cursor.map(|c| self.view.local(c));
         let delta = cursor.zip(self.pointer).map_or(0., |((x, y), (a, b))| (x - a).hypot(y - b));
@@ -252,6 +261,14 @@ impl SeasonalMascot {
         let mascot_y = zone.top + hover_lift + self.y_off;
         if let Some((cx, cy)) = cursor {
             let hit = (cx - self.x).abs() <= 28.0 * scale && cy >= mascot_y - 4.0 && cy <= mascot_y + 56.0 * scale;
+            if hit && style>0 && self.options.disabled!=u32::MAX {
+                if input.left_clicked || (self.response<=0. && self.last_cursor_x.is_none()){
+                    self.response=if input.left_clicked{2.1}else{1.35};
+                    self.phrase=if input.left_clicked{(self.phrase+1)%5}else if music_playing{2}else if !(6..22).contains(&self.view.hour){3}else{0};
+                    self.aura_burst=0.9;
+                    if input.left_clicked && !classic{self.vy=160.;}
+                }
+            }
             if hit {
                 if input.left_clicked && classic && self.options.allows(4) {
                     if self.last_click_ago <= 0.45 {
@@ -486,7 +503,7 @@ impl SeasonalMascot {
         if self.tuning.speech_bubbles && matches!(self.mood, Mood::Scene(10)) && kind == MascotKind::Fox && scene.t > 0.4 && scene.t < 0.7 {
             scene.prop(props::Prop::Zzz, scene.body.x + 13. * scale, scene.body.y + 44. * scale, 23., 22.);
         }
-        if self.tuning.speech_bubbles && matches!(self.mood, Mood::Petted) && self.mood_timer > 0.5 {
+        if style==0 && self.tuning.speech_bubbles && matches!(self.mood, Mood::Petted) && self.mood_timer > 0.5 {
             let caption = match (kind, scene.uk) {
                 (MascotKind::Frog, true) => props::Prop::Kva,
                 (MascotKind::Frog, false) => props::Prop::Ribbit,
@@ -499,7 +516,63 @@ impl SeasonalMascot {
             };
             scene.prop(caption, scene.body.x, scene.body.y + scene.body.height, 47., 35.);
         }
-        let (body, layers) = scene.finish(kind);
+        self.response=(self.response-real_dt).max(0.);
+        let mut fx=None;
+        if style>0 && scene.alpha>0. {
+            let action=match self.mood{Mood::Scene(i)=>i,Mood::Walk=>0,Mood::Rest=>1,Mood::Jump=>2,Mood::Petted=>3,Mood::Dance=>4};
+            let t=match self.mood{
+                Mood::Jump=>1.-self.mood_timer/0.72,
+                Mood::Petted=>1.-self.mood_timer/2.4,
+                Mood::Dance=>1.-self.mood_timer/3.2,
+                _=>scene.t,
+            }.clamp(0.,1.);
+            let idle=matches!(self.mood,Mood::Rest);
+            let walking=matches!(self.mood,Mood::Walk);
+            let phase_frame=(t*10.).min(9.) as u32;
+            let frame=if walking{(self.anim*13.)as u32%12}else{12+action as u32*10+phase_frame};
+            scene.body.frame=frame;
+            let k=scale;
+            let beat=(self.anim*12.).sin();
+            let pulse=if music_playing{0.044*beat}else{0.};
+            let squash=if walking||idle{0.}else{0.085*arc(phase(t,0.,0.17))-0.07*arc(phase(t,0.17,0.48))+0.08*arc(phase(t,0.79,1.))};
+            scene.body.height*=1.-squash+pulse;
+            scene.body.width*=1.+squash*0.68;
+            scene.body.angle+=pulse+0.055*beat*self.response.min(1.);
+            if !classic {scene.body.y+=self.y_off;}
+            let motion=!idle && !walking;
+            let (cx,cy)=self.view.position((scene.body.x,scene.body.y));
+            let (_,floor)=self.view.position((scene.body.x,scene.y));
+            let alpha=scene.alpha*(if self.tuning.magic_aura {1.}else{0.});
+            fx=Some([style as f32,self.anim,cx,cy,floor,k,alpha]);
+            if motion||walking{
+                let direction=if scene.body.flip_x{1.}else{-1.};
+                for n in 1..=3{
+                    let u=(self.anim*1.35+n as f32/3.).fract();
+                    let a=arc(u)*scene.alpha*0.75;
+                    let x=scene.body.x+direction*k*(14.+32.*u);
+                    let y=scene.body.y+k*(4.+12.*arc(u)+n as f32*2.);
+                    if style==8{
+                        let mut sprite=scene.body;sprite.x=x;sprite.y=y;
+                        scene.back.push(Layer{sprite,alpha:a*0.25,actor:true});
+                    }else{
+                        use props::Prop::*;
+                        let prop=match style{1=>Leaf,2=>Drop,3=>Petal,4=>Snow,7=>Bubble,_=>Spark};
+                        scene.layer(prop,x,y,9.,if style==6{16.}else{10.},u*5.,a,false);
+                    }
+                }
+            }
+            let moment=motion && (0.32..0.62).contains(&t);
+            if self.tuning.speech_bubbles && (self.response>0. || moment) && scene.alpha>0.8{
+                let phrase=if self.response>0.{self.phrase}else if music_playing{2}else if !(6..22).contains(&self.view.hour){3}else{action%5};
+                let mut sprite=scene.body;
+                sprite.frame=122+phrase as u32+if scene.uk{0}else{5};
+                sprite.x+=k*25.;sprite.y+=scene.body.height-4.*k;
+                sprite.width=84.*k;sprite.height=38.*k;sprite.angle=0.;sprite.flip_x=false;
+                scene.front.push(Layer{sprite,alpha:1.,actor:true});
+            }
+        }
+        let (body, mut layers) = scene.finish(kind);
+        layers.effect=fx;
         let draw = body.map_or(draw, |b| b.1);
         let firework = firework.map(|p| self.view.position(p));
         let aura = if self.tuning.magic_aura && body.is_some() {

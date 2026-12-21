@@ -7,6 +7,18 @@ use crate::{
 pub(super) fn draw_layers(gpu: &Gpu, kind: MascotKind, layers: Layers) -> Result<()> {
     let context = &gpu.context;
     unsafe {
+        if let Some([style,clock,x,y,floor,k,opacity])=layers.effect {
+            context.PSSetShader(&gpu.season_fx,None);
+            for (w,h,cy,mode,alpha) in [
+                (69.,13.,floor,-1.,opacity*(1.-(y-floor).abs()/(88.*k)).clamp(0.,1.)),
+                (114.,114.,y+28.*k,style,opacity)] {
+                if alpha<=0.01 {continue;}
+                let placement=Placement{anchor:[x,cy-h*k*0.5],size:[w*k,h*k],angle:0.,ground:mode,padding:[clock,alpha]};
+                gpu.write(&gpu.placement,&placement)?;
+                context.Draw(4,0);
+            }
+            context.PSSetShader(&gpu.santa_fragment,None);
+        }
         for layer in layers.items.into_iter().flatten() {
             let s = layer.sprite;
             let atlas = if !layer.actor {
@@ -24,7 +36,7 @@ pub(super) fn draw_layers(gpu: &Gpu, kind: MascotKind, layers: Layers) -> Result
                     _ => &gpu.santa_atlas,
                 }
             };
-            let count = if layer.actor { seasonal_mascot::SEASONAL_FRAME_COUNT } else { seasonal_mascot::props::COUNT } as f32;
+            let count = if layer.actor && layers.effect.is_some() {132} else if layer.actor { seasonal_mascot::SEASONAL_FRAME_COUNT } else { seasonal_mascot::props::COUNT } as f32;
             let u0 = s.frame as f32 / count;
             let u1 = (s.frame + 1) as f32 / count;
             let span = if s.flip_x { [u1, u0] } else { [u0, u1] };

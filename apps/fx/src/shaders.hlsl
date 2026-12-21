@@ -1355,6 +1355,39 @@ SignOut santaVertex(uint vid : SV_VertexID) {
     return o;
 }
 
+// Seasonal companions only. A negative style selects the dock contact shadow.
+float4 seasonFxFragment(SignOut i) : SV_Target {
+    float2 p = i.uv * 2.0 - 1.0;
+    float rr = dot(p,p);
+    float mask = 1.0 - smoothstep(.60, .98, rr);
+    if (signGround < 0.) return float4(.04,.035,.08,1.) * (.36 * exp(-3.8*rr) * mask * signSpan.y);
+    int id = (int)signGround;
+    float t = signSpan.x;
+    float3 c = id==1 ? float3(1,.48,.12) : id==2 ? float3(.19,.89,1) :
+               id==3 ? float3(1,.49,.79) : id==4 ? float3(.77,.94,1) :
+               id==5 ? float3(1,.8,.21) : id==6 ? float3(1,.63,.23) :
+               id==7 ? .62+.34*cos(t*1.6+float3(0,2,4)) : float3(.63,.51,1);
+    float a = exp(-4.2*rr)*(.22+.055*sin(t*(id==8?5.:2.)));
+    [unroll] for(int j=0;j<5;j++){
+        float f=frac(t*.52+j*.211);
+        float angle=j*2.4+t*.84;
+        float2 center=float2(.59*cos(angle),.47*sin(angle));
+        if(id==2)center=float2(.73*(j-2)*.5,.57-2.6*f*(1.-f));
+        if(id==4||id==3||id==1)center.y=1.38*f-.69;
+        if(id==8)center=float2(.65*sin(angle),.55-f);
+        float2 d=p-center;
+        float2 q=abs(float2(d.x*cos(angle)-d.y*sin(angle),d.y*cos(angle)+d.x*sin(angle)));
+        float shape;
+        if(id==1||id==3)shape=length(q*float2(15.,29.));
+        else if(id==2||id==8)shape=abs(length(q)-.045)*42.;
+        else if(id==6)shape=(q.x*46.+q.y*10.);
+        else shape=min(q.x*51.+q.y*10.,q.y*51.+q.x*10.);
+        a+=(1.-smoothstep(.42,1.,shape))*sin(3.14159*f)*.9;
+    }
+    a=saturate(a)*mask*signSpan.y;
+    return float4(c*lerp(1.,light.rgb,.24),1.)*a;
+}
+
 float4 santaFragment(SignOut i) : SV_Target {
     float2 atlasUV = float2(lerp(signSpan.x, signSpan.y, i.uv.x), i.uv.y);
     float4 color = picture.Sample(clamped, atlasUV);

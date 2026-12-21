@@ -229,6 +229,7 @@ pub struct Gpu {
     /// The pumpkin's shell and its face, made the first time one is drawn; none if they couldn't be.
     pumpkin_pictures: OnceCell<Option<[ID3D11ShaderResourceView; 2]>>,
     santa_vertex: ID3D11VertexShader,
+    season_fx: ID3D11PixelShader,
     santa_fragment: ID3D11PixelShader,
     garland_fragment: ID3D11PixelShader,
     aurora_fragment: ID3D11PixelShader,
@@ -297,6 +298,7 @@ impl Gpu {
             let spark_vertex = vertex_shader(&device, &code.spark_vertex)?;
             let spark_fragment = pixel_shader(&device, &code.spark_fragment)?;
             let santa_vertex = vertex_shader(&device, &code.santa_vertex)?;
+            let season_fx=pixel_shader(&device,&code.season_fx)?;
             let santa_fragment = pixel_shader(&device, &code.santa_fragment)?;
             let garland_fragment = pixel_shader(&device, &code.garland_fragment)?;
             let aurora_fragment = pixel_shader(&device, &code.aurora_fragment)?;
@@ -541,6 +543,7 @@ impl Gpu {
                 signs: RefCell::new(HashMap::new()),
                 pumpkin_pictures: OnceCell::new(),
                 santa_vertex,
+                season_fx,
                 santa_fragment,
                 garland_fragment,
                 aurora_fragment,
@@ -1418,6 +1421,7 @@ struct Code {
     spark_vertex: Vec<u8>,
     spark_fragment: Vec<u8>,
     santa_vertex: Vec<u8>,
+    season_fx: Vec<u8>,
     santa_fragment: Vec<u8>,
     garland_fragment: Vec<u8>,
     aurora_fragment: Vec<u8>,
@@ -1425,7 +1429,7 @@ struct Code {
     snowball_fragment: Vec<u8>,
 }
 
-const SHADER_COUNT: usize = 24;
+const SHADER_COUNT: usize = 25;
 const SHADER_CACHE_MAGIC: &[u8; 4] = b"SHBC";
 const SHADER_CACHE_VERSION: u32 = 2;
 
@@ -1529,6 +1533,7 @@ impl Code {
             spark_vertex: it.next().unwrap(),
             spark_fragment: it.next().unwrap(),
             santa_vertex: it.next().unwrap(),
+            season_fx: it.next().unwrap(),
             santa_fragment: it.next().unwrap(),
             garland_fragment: it.next().unwrap(),
             aurora_fragment: it.next().unwrap(),
@@ -1580,6 +1585,7 @@ impl Code {
             (true, "sparkVertex\0", "vs_4_0\0"),
             (true, "sparkFragment\0", "ps_4_0\0"),
             (false, "santaVertex\0", "vs_4_0\0"),
+            (false, "seasonFxFragment\0", "ps_4_0\0"),
             (false, "santaFragment\0", "ps_4_0\0"),
             (false, "garlandFragment\0", "ps_4_0\0"),
             (false, "auroraFragment\0", "ps_4_0\0"),

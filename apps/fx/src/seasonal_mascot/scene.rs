@@ -56,6 +56,7 @@ pub struct Layer {
 pub struct Layers {
     pub items: [Option<Layer>; 16],
     len: usize,
+    pub effect:Option<[f32;7]>,
 }
 impl Layers {
     pub fn push(&mut self, layer: Layer) {
