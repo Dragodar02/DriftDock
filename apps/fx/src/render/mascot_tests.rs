@@ -3,6 +3,28 @@
 use super::*;
 use windows::Win32::Graphics::Direct3D::D3D_DRIVER_TYPE_WARP;
 
+fn check_premultiplied(frame: &[u8]) {
+    for (index, pixel) in frame.chunks_exact(4).enumerate() {
+        assert!(pixel[..3].iter().all(|&channel| channel <= pixel[3]), "RGB exceeds alpha at pixel {index}: {pixel:?}");
+    }
+}
+
+#[test]
+fn sprite_atlases_are_premultiplied() {
+    for atlas in [
+        santa::ATLAS_RGBA,
+        santa::SCENES_ATLAS_RGBA,
+        santa::SPEECH_ATLAS_RGBA,
+        santa::SLEIGH_ATLAS_RGBA,
+        santa::CD_ATLAS_RGBA,
+        seasonal_mascot::CAT_ATLAS_RGBA,
+        seasonal_mascot::FOX_ATLAS_RGBA,
+        seasonal_mascot::FROG_ATLAS_RGBA,
+    ] {
+        check_premultiplied(atlas);
+    }
+}
+
 #[test]
 fn effects_keep_their_shape_when_animation_parameters_change() -> Result<()> {
     for side in [96, 120, 144] {
@@ -100,6 +122,7 @@ fn check_effects(side: u32) -> Result<()> {
                 std::ptr::copy_nonoverlapping(src, row.as_mut_ptr(), stride);
             }
             ctx.Unmap(&readback, 0);
+            check_premultiplied(&pixels);
             Ok(pixels)
         };
         let capture = |name: &str, frame: &[u8]| {

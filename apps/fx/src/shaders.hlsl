@@ -1586,8 +1586,7 @@ float4 santaAuraFragment(SignOut i) : SV_Target {
     else if (pal == 3) { hA = float3(0.24, 0.92, 0.68); hB = float3(0.68, 0.48, 1.00); }
     else if (pal == 4) { hA = float3(0.98, 0.62, 0.82); hB = float3(1.00, 0.88, 0.94); }
     float3 haloCol = lerp(hA, hB, 0.45 + 0.35 * sin(time * 1.4 + seed));
-    float3 rgb = haloCol * halo;
-    float alpha = halo * 0.85;
+    float4 aura = float4(haloCol, 1.0) * (halo * 0.85);
 
     // 10 crisp animated 4-point twinkling holiday stars orbiting & floating gently around the mascot
     [unroll]
@@ -1631,14 +1630,12 @@ float4 santaAuraFragment(SignOut i) : SV_Target {
         }
 
         float3 litStar = lerp(scol, float3(1.0, 1.0, 1.0), core * 0.75);
-        rgb += litStar * star * 0.92;
-        alpha = max(alpha, saturate(star * 0.95));
+        aura = over(float4(litStar, 1.0) * (star * 0.95), aura);
     }
 
-    rgb *= edgeFade;
-    alpha = saturate(alpha * edgeFade);
-    if (alpha <= 0.004) discard;
-    return float4(rgb, alpha);
+    aura *= edgeFade;
+    if (aura.a <= 0.004) discard;
+    return aura;
 }
 
 // Giant packed rolling snowball containing Santa as he rolls across the dock gathering snow,
@@ -1656,13 +1653,10 @@ float4 snowballFragment(SignOut i) : SV_Target {
     // q rotates with the rolling snowball; p stays in world orientation for grounded 3D lighting
     float2 q = float2(p.x * ca + p.y * sa, -p.x * sa + p.y * ca);
 
-    float3 outRgb = float3(0.0, 0.0, 0.0);
-    float outA = 0.0;
-
     // 1. Soft grounding shadow right beneath the rolling ball on the dock
     float2 shD = float2(p.x / 0.86, (p.y + 0.96) / 0.20);
     float sh = exp(-dot(shD, shD) * 2.2) * 0.43;
-    outA = max(outA, sh);
+    float4 snow = float4(0.0, 0.0, 0.0, sh);
 
     // 2. Cute Santa hat tip + white pom-pom & tiny black boots sticking out of the rolling snowball!
     // Hat cone poking out near q = (0.0, +0.96..1.24)
@@ -1679,13 +1673,11 @@ float4 snowballFragment(SignOut i) : SV_Target {
     // Fluffy white pom-pom at tip of hat
     float pom = 1.0 - smoothstep(0.075, 0.115, length(q - float2(0.04, 1.18)));
     if (hatMask > 0.01) {
-        outRgb = lerp(outRgb, hatCol, hatMask);
-        outA = max(outA, hatMask);
+        snow = over(float4(hatCol, 1.0) * hatMask, snow);
     }
     if (pom > 0.01) {
         float3 pomCol = lerp(float3(0.84, 0.90, 0.97), float3(1.0, 1.0, 1.0), saturate(0.6 + p.y * 0.3));
-        outRgb = lerp(outRgb, pomCol, pom);
-        outA = max(outA, pom);
+        snow = over(float4(pomCol, 1.0) * pom, snow);
     }
 
     // Two little black Santa boots with white fur cuffs poking out on the opposite side (q.y ~ -0.96)
@@ -1699,12 +1691,10 @@ float4 snowballFragment(SignOut i) : SV_Target {
         float cuff = 1.0 - smoothstep(0.78, 1.05, length((bp - float2(0.0, 0.09)) / float2(0.125, 0.065)));
         if (bMask > 0.01) {
             float3 bCol = lerp(float3(0.11, 0.12, 0.16), float3(0.26, 0.28, 0.35), saturate(0.5 - p.x * 0.3 + p.y * 0.3));
-            outRgb = lerp(outRgb, bCol, bMask);
-            outA = max(outA, bMask);
+            snow = over(float4(bCol, 1.0) * bMask, snow);
         }
         if (cuff > 0.01) {
-            outRgb = lerp(outRgb, float3(0.95, 0.97, 1.0), cuff);
-            outA = max(outA, cuff);
+            snow = over(float4(0.95, 0.97, 1.0, 1.0) * cuff, snow);
         }
     }
 
@@ -1761,10 +1751,9 @@ float4 snowballFragment(SignOut i) : SV_Target {
         float rim = smoothstep(0.83, 1.0, dist / ballR);
         col = lerp(col, float3(0.38, 0.54, 0.76), rim * 0.72);
         col *= lerp(float3(1.0, 1.0, 1.0), light.rgb, 0.30);
-        outRgb = lerp(outRgb, col, ballA);
-        outA = max(outA, ballA);
+        snow = over(float4(saturate(col), 1.0) * ballA, snow);
     }
 
-    if (outA <= 0.004) discard;
-    return float4(outRgb * outA, outA);
+    if (snow.a <= 0.004) discard;
+    return snow;
 }
