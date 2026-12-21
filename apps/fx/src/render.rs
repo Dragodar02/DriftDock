@@ -243,6 +243,7 @@ pub struct Gpu {
     cat_atlas: ID3D11ShaderResourceView,
     penguin_atlas: ID3D11ShaderResourceView,
     hedgehog_atlas: ID3D11ShaderResourceView,
+    bee_atlas: ID3D11ShaderResourceView,
     frog_atlas: ID3D11ShaderResourceView,
     prop_atlas: ID3D11ShaderResourceView,
     pub adapter: String,
@@ -487,6 +488,7 @@ impl Gpu {
             let cat_atlas = upload_seasonal(seasonal_mascot::CAT_ATLAS_RGBA)?;
             let penguin_atlas=upload_seasonal(seasonal_mascot::penguin::ATLAS)?;
             let hedgehog_atlas=upload_seasonal(seasonal_mascot::hedgehog::ATLAS)?;
+            let bee_atlas=upload_seasonal(seasonal_mascot::bee::ATLAS)?;
             let frog_atlas = upload_seasonal(seasonal_mascot::FROG_ATLAS_RGBA)?;
 
             let uniforms = dynamic_buffer(&device, size_of::<Uniforms>(), D3D11_BIND_CONSTANT_BUFFER)?;
@@ -549,6 +551,7 @@ impl Gpu {
                 cat_atlas,
                 penguin_atlas,
                 hedgehog_atlas,
+                bee_atlas,
                 frog_atlas,
                 prop_atlas,
                 adapter: String::from_utf16_lossy(&description.Description[..name_length]),
@@ -1220,6 +1223,7 @@ impl Surface {
                         MascotKind::Cat => &gpu.cat_atlas,
                         MascotKind::Penguin => &gpu.penguin_atlas,
                         MascotKind::Hedgehog => &gpu.hedgehog_atlas,
+                        MascotKind::Bee => &gpu.bee_atlas,
                         MascotKind::Frog => &gpu.frog_atlas,
                         _ => &gpu.santa_atlas,
                     }};

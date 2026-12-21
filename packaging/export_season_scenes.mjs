@@ -181,6 +181,22 @@ frame('Apple');oval(13,25,11,15,'e63438');oval(25,24,12,16,'ff5946');line(19,13,
 frame('Nut');oval(20,22,18,17,'853d21');oval(20,31,14,7,'e9b46b');oval(12,13,5,3,'f39558')
 frame('Shade');oval(20,23,19,17,ink,120)
 frame('Quills');for(let j=0;j<12;j++){let a=j*Math.PI/6;line(19,21,18+17*Math.cos(a),20+18*Math.sin(a),wood,3)}
+actor('bee',(f,h)=>{
+ for(let j=0;j<2;j++){let x=12+j*10;oval(x,13+h,7,9+h,'83afdc');oval(x,13+h,5,7+h,'eaffff')}
+ oval(17,27+h,15,11,ink);oval(17,27+h,13,9,gold)
+ for(let x of [9,16])box(x,19+h,4,17,ink)
+ oval(27,25+h,10,10,'ffb733');eye(31,24+h,f);box(25,27+h,4,2,pink)
+ line(32,16+h,36,11+h,ink,2);oval(36,11+h,2,2,ink)
+ for(let x of [15,25])line(x,35+h,x+h,39,ink,2)
+})
+frame('Daisy')
+for(let j=0;j<8;j++)oval(20+13*Math.cos(j*.785),22+13*Math.sin(j*.785),5,7,white)
+oval(20,22,8,8,gold)
+frame('Hive')
+for(let j=0;j<5;j++)oval(20,7+j*7,10+7*Math.sin(j*.76),6,j%2?'eb942c':gold)
+oval(21,29,6,7,ink)
+frame('Arrow');line(2,20,34,20,gold,4);line(20,6,34,20,gold,4);line(20,34,34,20,gold,4)
+frame('Glass');box(2,1,36,42,'7ecaff',75);line(5,22,19,6,white,2);line(13,25,26,10,white,2)
 // Character props
 const sheet = Buffer.alloc(40*44*4*frames.size)
 let n=0

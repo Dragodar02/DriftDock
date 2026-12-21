@@ -78,5 +78,18 @@
     {"id":"stash","uk":"Запаси","en":"Apple stash","min":5,"max":7,"cooldown":120,"weight":3,"when":"any","edge":true},
     {"id":"shadow","uk":"Тінь","en":"Shadow scare","min":4,"max":6,"cooldown":130,"weight":3,"when":"any","edge":false},
     {"id":"yawn","uk":"Сон у листі","en":"Leaf nap","min":7,"max":9,"cooldown":180,"weight":2,"when":"any","edge":false}
+  ],
+  "bee": [
+    {"id":"flower","uk":"Запилення","en":"Pollination","min":4,"max":6,"cooldown":20,"weight":7,"when":"any","edge":false},
+    {"id":"eight","uk":"Вісімка","en":"Figure eight","min":4,"max":6,"cooldown":40,"weight":6,"when":"any","edge":false},
+    {"id":"glass","uk":"Скло","en":"Glass bounce","min":3,"max":5,"cooldown":80,"weight":3,"when":"any","edge":false},
+    {"id":"honey","uk":"Нектар","en":"Nectar delivery","min":6,"max":8,"cooldown":90,"weight":4,"when":"any","edge":true},
+    {"id":"escape","uk":"Втеча","en":"Dodge hand","min":3,"max":4,"cooldown":45,"weight":5,"when":"fast","edge":false},
+    {"id":"daisy","uk":"Ромашка","en":"Daisy rest","min":5,"max":7,"cooldown":40,"weight":6,"when":"any","edge":false},
+    {"id":"duel","uk":"Дуель з мухою","en":"Fly duel","min":4,"max":6,"cooldown":75,"weight":4,"when":"any","edge":false},
+    {"id":"shower","uk":"Злива","en":"Spring shower","min":4,"max":6,"cooldown":50,"weight":5,"when":"rain","edge":false},
+    {"id":"arrows","uk":"Танець бджоли","en":"Waggle dance","min":5,"max":7,"cooldown":50,"weight":5,"when":"any","edge":false},
+    {"id":"groom","uk":"Чищення","en":"Grooming","min":4,"max":5,"cooldown":15,"weight":8,"when":"any","edge":false},
+    {"id":"spiral","uk":"Спіраль","en":"Sky spiral","min":6,"max":8,"cooldown":180,"weight":2,"when":"any","edge":true}
   ]
 }

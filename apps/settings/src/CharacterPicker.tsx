@@ -5,7 +5,7 @@ import { SeasonSprite } from "./SeasonSprite";
 import catalogue from "./season-skills.json";
 
 type Actor = Exclude<MascotKind, "none">;
-const seasons = { santa: "winter", fox: "autumn", cat: "spring", penguin: "winter", hedgehog: "autumn", frog: "summer" } as const;
+const seasons = { santa: "winter", fox: "autumn", cat: "spring", penguin: "winter", hedgehog: "autumn", bee: "spring", frog: "summer" } as const;
 const actors = Object.keys(seasons) as Actor[];
 export function currentActor(config: MascotConfig, seasonal: MascotKind, now: number): MascotKind {
   switch (config.characterMode) {

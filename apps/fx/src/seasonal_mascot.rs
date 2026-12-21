@@ -4,6 +4,7 @@
 mod cat;
 pub mod penguin;
 pub mod hedgehog;
+pub mod bee;
 pub mod demo;
 mod fox;
 mod frog;
@@ -454,6 +455,7 @@ impl SeasonalMascot {
                 MascotKind::Cat => cat::draw(&mut scene, i),
                 MascotKind::Penguin=>penguin::draw(&mut scene,i),
                 MascotKind::Hedgehog=>hedgehog::draw(&mut scene,i),
+                MascotKind::Bee=>bee::draw(&mut scene,i),
                 _ => {}
             }
             self.x = scene.body.x.clamp(min_x, max_x);
