@@ -838,6 +838,7 @@ fn switch_modes(app: &App) {
 }
 
 fn quit(window: HWND) {
+    crate::watchdog::stop();
     remove_tray_icon(window);
     if let Some(mut app) = APP.with_borrow_mut(Option::take) {
         send(&app, Command::Quit);

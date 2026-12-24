@@ -5,12 +5,12 @@ use windows::Win32::Foundation::{HANDLE, HWND, LPARAM, RECT, WPARAM};
 use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx};
 use windows::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
 use windows::Win32::System::Threading::{
-    CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, CreateWaitableTimerExW, CreateWaitableTimerW, INFINITE, SetWaitableTimer, TIMER_ALL_ACCESS,
-    WaitForMultipleObjects,
+    CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, CreateWaitableTimerExW, CreateWaitableTimerW, SetWaitableTimer, TIMER_ALL_ACCESS,
+    WaitForMultipleObjects, WaitForSingleObject,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    DispatchMessageW, MB_ICONERROR, MB_OK, MSG, MWMO_INPUTAVAILABLE, MessageBoxW, MsgWaitForMultipleObjectsEx, PM_REMOVE, PeekMessageW, PostMessageW,
-    QS_ALLINPUT, TranslateMessage, WM_CLOSE,
+    DispatchMessageW, MB_ICONERROR, MB_OK, MSG, MessageBoxW, PM_REMOVE, PeekMessageW, PostMessageW,
+    TranslateMessage, WM_CLOSE,
 };
 use windows::core::{HSTRING, PCWSTR, Result, w};
 
@@ -162,7 +162,7 @@ fn run_loop(commands: &Receiver<Command>, links: &Links, mut settings: Settings)
     let mut bridge_ctl = BridgeReader::open();
     let mut observed_revision = dd_settings.revision;
     let mut last_running = dd_settings.fx_enabled;
-    let mut manual_paused = false;
+    let mut manual_paused = crate::watchdog::initially_paused();
     let mut last_weather_cond: u8 = WEATHER_NONE;
 
     let mut gpu = Gpu::new()?;
@@ -222,11 +222,13 @@ fn run_loop(commands: &Receiver<Command>, links: &Links, mut settings: Settings)
     let mut backdrop_again: Vec<i64> = Vec::new();
 
     loop {
+        crate::watchdog::progress();
         screens.iter().filter(|screen| screen.under_taskbar()).for_each(Screen::raise);
         while let Ok(command) = commands.try_recv() {
             match command {
                 Command::ToggleManualPause => {
                     manual_paused = !manual_paused;
+                    crate::watchdog::manual_pause(manual_paused);
                     log!("hotkey (Ctrl+Alt+P): {}", if manual_paused { "PAUSED" } else { "RESUMED" });
                     let now = Clock::now();
                     let running_now = active && dd_settings.fx_enabled && !autopilot.is_paused() && !manual_paused;
@@ -453,6 +455,10 @@ fn run_loop(commands: &Receiver<Command>, links: &Links, mut settings: Settings)
             let bridge_snap = bridge_ctl.as_ref().and_then(BridgeReader::read);
             if bridge_snap.is_some_and(|b| b.request_quit != 0) {
                 log!("DriftDock dock requested clean exit");
+                crate::watchdog::stop();
+                unsafe {
+                    let _ = PostMessageW(Some(HWND(links.controller as _)), WM_CLOSE, WPARAM(0), LPARAM(0));
+                }
                 return Ok(());
             }
             let cur_weather = bridge_snap.map_or(WEATHER_NONE, |b| b.weather_condition);
@@ -821,26 +827,58 @@ fn run_loop(commands: &Receiver<Command>, links: &Links, mut settings: Settings)
             }
         }
 
-        let due = match recover_at {
-            Some(at) => Some(at.min(chores_at)),
-            None => screens
-                .iter()
-                .map(|screen| screen.next_due)
-                .min()
-                .filter(|_| running)
-                .or(Some(chores_at)),
-        };
-        unsafe {
-            if let Some(due) = due {
-                let wait = -(((due - now).max(0) as i128 * 10_000_000) / clock.frequency as i128) as i64;
-                let _ = SetWaitableTimer(timer, &wait, 0, None, None, false);
-                // Messages wait for the next frame: window reports arrive with every mouse move,
-                // and waking for each would cost more than the snow.
-                WaitForMultipleObjects(&[wake, timer], false, INFINITE);
-            } else {
-                MsgWaitForMultipleObjectsEx(Some(&[wake]), INFINITE, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
+        // Always run the housekeeping/Auto-Pause checks at least once per second,
+        // even if the display is covered or a frame was scheduled far in the future.
+        let frame_due = screens.iter().map(|screen| screen.next_due).min().filter(|_| running);
+        let due = next_wake(chores_at, recover_at, frame_due);
+        let wait = -(((due - now).max(0) as i128 * 10_000_000) / clock.frequency as i128) as i64;
+        wait_for_tick(wake, timer, wait, 1_000);
+    }
+}
+
+/// A scheduled frame or graphics recovery must never delay housekeeping.
+fn next_wake(chores_at: i64, recover_at: Option<i64>, frame_due: Option<i64>) -> i64 {
+    recover_at.or(frame_due).map_or(chores_at, |due| due.min(chores_at))
+}
+
+fn wait_for_tick(wake: HANDLE, timer: HANDLE, wait: i64, deadline_ms: u32) {
+    use windows::Win32::Foundation::WAIT_FAILED;
+    unsafe {
+        // A timer can fail or stop signalling after a display/power transition.
+        // Never wait forever: wake up and re-evaluate the live state.
+        let armed = SetWaitableTimer(timer, &wait, 0, None, None, false).is_ok();
+        if !armed || WaitForMultipleObjects(&[wake, timer], false, deadline_ms) == WAIT_FAILED {
+            // Avoid a tight CPU loop even if both native wait handles fail.
+            if WaitForSingleObject(wake, deadline_ms) == WAIT_FAILED {
+                std::thread::sleep(std::time::Duration::from_millis(u64::from(deadline_ms)));
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod wake_tests {
+    use super::*;
+    use std::time::{Duration, Instant};
+
+    #[test]
+    fn housekeeping_is_not_starved_by_a_late_frame_or_gpu_retry() {
+        assert_eq!(next_wake(100, None, Some(1_000_000)), 100);
+        assert_eq!(next_wake(100, Some(5_000), Some(50)), 100);
+        assert_eq!(next_wake(100, Some(30), None), 30);
+        assert_eq!(next_wake(100, None, Some(10)), 10);
+        assert_eq!(next_wake(100, None, None), 100);
+    }
+
+    #[test]
+    fn invalid_native_timer_does_not_block_forever() {
+        use windows::Win32::Foundation::CloseHandle;
+        use windows::Win32::System::Threading::CreateEventW;
+        let wake = unsafe { CreateEventW(None, false, false, None) }.unwrap();
+        let start = Instant::now();
+        wait_for_tick(wake, HANDLE::default(), -10_000_000, 30);
+        assert!(start.elapsed() < Duration::from_secs(1));
+        unsafe { CloseHandle(wake).unwrap() };
     }
 }
 
