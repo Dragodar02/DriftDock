@@ -1,0 +1,29 @@
+# DriftDock 1.4.0 • macOS port audit
+
+Baseline 38f2fd5, 2026-12-25, before implementation. This is a dependency inventory, not an acceptance result. L = reuse or adapter, M = new platform service, H = new rendering/UI pipeline or limited system equivalent.
+
+| Source and dependency | macOS boundary and limits | Cost |
+|---|---|---|
+| apps/dock main, app/lifecycle, guard, recovery, build.rs, shell taskbar/appbar/monitor | Replace HWND message pump, .res, Explorer reservation/restart with AppKit main loop, nonactivating NSPanel and visibleFrame. Leave Apple's Dock and reserved space alone. | H |
+| dock gfx, scene, overlays, menubar, mirrors, flight, previews, tray/native | Replace DWM, Direct2D/DirectWrite, WS_EX_LAYERED, HWND_TOPMOST, thumbnail and glass APIs with transparent floating panels, NSVisualEffectView, AppKit icons and NSStatusItem. Separate hit targets from click-through pixels. No public replica of other apps' tray menus. | H |
+| dock app/input, drag, edge_watch, drop, shelf, folder stacks, launch and context menus | OLE, hooks, HWND activation, jump lists → NSDragging, NSWorkspace, NSRunningApplication, NSMenu, Finder. Per-window controls would need AX. | H |
+| muelle-hook and dock minimize_hook, muelle-shell tracker, winkey, watch | Win32 DLL and shell events stay Windows only. Observe workspace activations, display/Space changes and window bounds. No foreign hooks or replacement of system shortcuts. | H |
+| muelle-shell pins, icons, app_badges, taskband, start_pins, profiles, launcher, system, recycle_bin | COM, registry, UWP, .lnk, PIDLs, flyouts and Explorer internals → bundle URLs, app icons, Finder and System Settings. No reliable equivalent for all badge, pin or profile internals. | H |
+| muelle-shell audio, power, session, keyboard, accessories and dock media, bluetooth, USB, usage | WASAPI, WinRT, HID, registry, battery, media sessions, credential paths → CoreAudio, IOKit, CoreBluetooth, MediaPlayer, Keychain. Global media control and vendor support need separate review. | H |
+| muelle-search and settings search, dock search_worker | HWND text field, IME, Win-key hotkeys, uninstall, ShellExecute, Windows index and WebView2 key capture → native text field, NSMetadataQuery or Spotlight, NSWorkspace. Keep calculator and ranking logic independent. | H |
+| muelle-core | Layout, springs, magnification, roster and attention math are portable. Supply points and bundle identities. | L |
+| muelle-config store and driftdock-ipc | APPDATA/Muelle and APPDATA/DriftDock, Windows migration, local-time APIs, mutex and Local\DriftDockBridge_v1 mapped snapshot → ~/Library/Application Support/DriftDock, Foundation calendar, direct in-process dock geometry and settings. Do not migrate Windows paths on Mac. | M |
+| driftdock-ipc cursors | HKCU cursor backup, .cur and SPI_SETCURSORS have no supported system-wide equivalent here. NSCursor only inside the app. | H |
+| muelle-shell autostart, fx install, dock-link and settings seasons | Run key, StartupApproved, scheduler, executable discovery and process checks → opt-in SMAppService.mainAppService (macOS 13+) with status reporting. No service installation. | M |
+| apps/fx screen, tracker, desktop, clicks, watchdog, autopilot, store, menu | WS_EX_TRANSPARENT, DWM bounds, virtual desktops, monitor DPI and foreground checks → per-screen non-key panel ignoring mouse events, backingScaleFactor, Spaces notifications and screen coverage heuristic. Stop drawing on fullscreen, preserve manual pause. | H |
+| fx render, picture, shaders.hlsl, picture.hlsl, leaves.hlsl, tree.hlsl | Replace D3D11, DXGI, DComp and HLSL compiler with Metal textures, premultiplied blending, vertex placement and MSL fragments. Verify reference frames separately for actors, props, snow, piles, rain, tree, light and depth. | H |
+| fx seasonal_mascot, santa, language, light, wallpaper | Reuse Rust planner, atlases and scene layers. Replace GDI pixel sampling with a palette fallback or wallpaper sampling. WIC, desktop COM and WinRT media inputs need native adapters. | M |
+| snowhush-core, snowhush-depth, snowhush-net | Simulation, geometry, miniz data, Candle CPU weights and iroh rooms are independent of Windows UI. Depth build fetches pinned weights. Optional depth/network integration needs packaging, consent and hardware tests. | M |
+| muelle-weather, dock weather, Settings weather | Forecast providers and routing in Rust are reusable. WinRT location, UI and accessibility → manual city or CoreLocation with consent and native popover. | M |
+| apps/settings React, src-tauri main, diagnostics, navigation, wallpapers and slideshow | Tauri 2 itself is portable. WebView2, acrylic, Win32 monitor positioning, DXGI, registry, COM and desktop wallpaper APIs are not. Use WKWebView with platform-specific commands, NSWorkspace desktopImageURL and user-selected files. | H |
+| Settings releases, shell updates, fx update | Reuse HTTPS, semver and release cache policy where possible. LOCALAPPDATA, WinHTTP, opening Windows packages and exe relaunch must be separated. Verify Mac assets before offering any installer. | M |
+| packaging and CI | Replace Windows ZIP, PS scripts and CRT with universal Mach-O, app resources, Info.plist and dmg. Developer ID and notarization are separate from local tests. | M |
+
+Window bounds alone do not prove native fullscreen. Test borderless games, menu bar hiding, spaces on separate displays, display removal, sleep and Retina changes on hardware. Accessibility is needed for other apps' AX window control, Screen Recording for screen pixels. Neither should be requested for simple app launching or scene rendering.
+
+[Apple Login Items](https://developer.apple.com/documentation/servicemanagement/smappservice) · [AppKit](https://developer.apple.com/documentation/appkit/nswindow) · [MetalKit](https://developer.apple.com/documentation/metalkit/mtkview)
