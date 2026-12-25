@@ -304,6 +304,97 @@ mod tests {
         assert_eq!(count, 88);
     }
     #[test]
+    #[ignore = "requires decompressed 88-frame D3D11 reference"]
+    fn atlas_coverage_against_d3d11() {
+        // Independent CPU check of the vertex transform and nearest-neighbour UVs.
+        // Compare composited alpha, including translucent props and the fading Chameleon.
+        fn effect(q: Quad, u: f32, v: f32) -> f32 {
+            let smooth = |a: f32, b: f32, x: f32| {
+                let s = ((x - a) / (b - a)).clamp(0., 1.);
+                s * s * (3. - 2. * s)
+            };
+            let (x, y) = (u * 2. - 1., v * 2. - 1.);
+            let rr = x * x + y * y;
+            let mask = 1. - smooth(0.60, 0.98, rr);
+            let id = q.paint[2] as i32;
+            if id < 0 {
+                return 0.36 * (-3.8 * rr).exp() * mask;
+            }
+            let t = q.params[3];
+            let mut a = (-4.2 * rr).exp() * (0.22 + 0.055 * (t * if id == 8 { 5. } else { 2. }).sin());
+            for j in 0..5 {
+                let j = j as f32;
+                let f = (t * 0.52 + j * 0.211).fract();
+                let (s, c) = (j * 2.4 + t * 0.84).sin_cos();
+                let (cx, cy) = match id {
+                    2 => (0.73 * (j - 2.) * 0.5, 0.57 - 2.6 * f * (1. - f)),
+                    1 | 3 | 4 => (0.59 * c, 1.38 * f - 0.69),
+                    8 => (0.65 * s, 0.55 - f),
+                    _ => (0.59 * c, 0.47 * s),
+                };
+                let (dx, dy) = (x - cx, y - cy);
+                let (px, py) = ((dx * c - dy * s).abs(), (dy * c + dx * s).abs());
+                let d = match id {
+                    1 | 3 => (px * 15.).hypot(py * 29.),
+                    2 | 8 => (px.hypot(py) - 0.045).abs() * 42.,
+                    6 => px * 46. + py * 10.,
+                    _ => (px * 51. + py * 10.).min(py * 51. + px * 10.),
+                };
+                a += (1. - smooth(0.42, 1., d)) * (std::f32::consts::PI * f).sin() * 0.9;
+            }
+            a.clamp(0., 1.) * mask
+        }
+        use std::io::Read;
+        let mut file = std::fs::File::open(std::env::var("DRIFTDOCK_REFERENCE").unwrap()).unwrap();
+        let mut expected = vec![0u8; 800 * 480 * 4];
+        let mut lowest = 1.0_f32;
+        for &actor in &driftdock_ipc::CHARACTERS[1..] {
+            for i in 0..11 {
+                file.read_exact(&mut expected).unwrap();
+                let mut mask = vec![0.0f32; 800 * 480];
+                for q in reference(actor, i) {
+                    let [x, y, w, h] = q.rect;
+                    let r = w.hypot(h) * 0.5;
+                    let cy = y + h * 0.5;
+                    let (sn, cs) = q.paint[0].sin_cos();
+                    let (pixels, rows, frames) = ATLASES[q.paint[3] as usize];
+                    let cols = frames * 40;
+                    for row in (cy - r) as usize..((cy + r).ceil() as usize).min(480) {
+                        for col in (x - r) as usize..((x + r).ceil() as usize).min(800) {
+                            let dx = col as f32 + 0.5 - x;
+                            let dy = row as f32 + 0.5 - cy;
+                            let u = 0.5 + (dx * cs + dy * sn) / w;
+                            let v = 0.5 + (dx * sn - dy * cs) / h;
+                            if !(0.0..1.0).contains(&u) || !(0.0..1.0).contains(&v) {
+                                continue;
+                            }
+                            let [a, b, tint, _] = q.params;
+                            let v = if tint >= 20. { v + tint - 21. } else { v };
+                            if v < 0. {
+                                continue;
+                            }
+                            let sx = (((a + (b - a) * u) * cols as f32) as u32).min(cols - 1);
+                            let sy = ((v * rows as f32) as u32).min(rows - 1);
+                            let alpha = if q.paint[2] == 0. { pixels[((sy * cols + sx) * 4 + 3) as usize] as f32 / 255. } else { effect(q, u, v) }
+                                * q.paint[1];
+                            let dest = &mut mask[(479 - row) * 800 + col];
+                            *dest = (255. * alpha + *dest * (1. - alpha)).round();
+                        }
+                    }
+                }
+                let (mut union, mut intersection) = (0, 0);
+                for (a, b) in mask.iter().zip(expected.chunks_exact(4)) {
+                    union += a.max(b[3] as f32) as usize;
+                    intersection += a.min(b[3] as f32) as usize;
+                }
+                let iou = intersection as f32 / union as f32;
+                assert!(iou > 0.90, "{actor:?} {i}: {iou}");
+                lowest = lowest.min(iou);
+            }
+        }
+        println!("88 frames, minimum weighted alpha IoU {lowest:.4}");
+    }
+    #[test]
     fn seasons_sides_pause_and_restart() {
         for side in [-1, 0, 1] {
             let mut s = Scene::new(800., 480., 73);

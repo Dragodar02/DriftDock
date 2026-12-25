@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { invoke } from "@tauri-apps/api/core";
 import { CharacterPicker, currentActor, useMinute } from "../src/CharacterPicker";
@@ -17,7 +17,19 @@ function Settings() {
   const [prefs, setPrefs] = useState<Preferences>();
   const [error, fail] = useState("");
   const [update, notice] = useState<Release | null>(null);
+  const writes = useRef(Promise.resolve());
   const now = useMinute();
+  // Keep the UI responsive while preserving slider and picker edit order across IPC.
+  const persist = (command: string, args: Record<string, unknown>) => {
+    const next = writes.current.then(() => invoke<void>(command, args)).catch(async e => {
+      fail(String(e));
+      try {
+        const saved = await invoke<Preferences>("preferences");
+        if (writes.current === next) setPrefs(saved);
+      } catch (readError) { fail(String(readError)); }
+    });
+    writes.current = next;
+  };
   useEffect(() => {
     invoke<Preferences>("preferences").then(setPrefs).catch(e => fail(String(e)));
     invoke<Release | null>("check_update").then(notice).catch(e => fail(String(e)));
@@ -31,7 +43,7 @@ function Settings() {
     const settings = {...dd, language: uk ? "uk" : "en", ...patch};
     setPrefs([settings, edge, presets]);
     fail("");
-    invoke("save_fx", {settings}).catch(e => fail(String(e)));
+    persist("save_fx", {settings});
   };
   return <>
     <header><h1>DriftDock</h1>
@@ -46,7 +58,7 @@ function Settings() {
         <select value={edge} onChange={e=>{
           const position = e.target.value as DockPosition;
           setPrefs([dd,position,presets]);
-          invoke("place_dock",{position}).catch(e=>fail(String(e)));
+          persist("place_dock",{position});
         }}>{positions.map((p,i)=><option key={p} value={p}>{(uk ? ["Ліворуч","Унизу","Праворуч"] : ["Left","Bottom","Right"])[i]}</option>)}</select>
       </label>
       <label>{uk ? "Сезон" : "Season"}

@@ -1,0 +1,38 @@
+name: DriftDock macOS
+on:
+  push:
+    branches: [codex/driftdock-macos]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: macos-latest
+    timeout-minutes: 90
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "13.0"
+      CARGO_TERM_COLOR: always
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: apps/settings/package-lock.json
+      - name: Install Rust targets and locked UI dependencies
+        run: |
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+          npm ci --prefix apps/settings --no-audit --no-fund
+      - name: Test macOS and build universal app and disk image
+        run: bash packaging/macos.sh
+      - name: Retain CI disk image
+        uses: actions/upload-artifact@v4
+        with:
+          name: DriftDock-universal
+          path: |
+            target/macos/DriftDock.dmg
+            target/macos/DriftDock.dmg.sha256
+          if-no-files-found: error
+          retention-days: 7

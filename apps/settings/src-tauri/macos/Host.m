@@ -155,6 +155,13 @@ static NSPanel *panel(NSRect rect,NSInteger level,BOOL ignores) {
 }
 @end
 
+// AppKit also uses the view's opacity for occlusion, independently of CAMetalLayer.
+@interface DDOverlay : MTKView
+@end
+@implementation DDOverlay
+- (BOOL)isOpaque { return NO; }
+@end
+
 @interface DDDisplay : NSObject<MTKViewDelegate>
 @property(strong) NSScreen *screen;
 @property(strong) DDRenderer *renderer;
@@ -221,7 +228,7 @@ static NSPanel *panel(NSRect rect,NSInteger level,BOOL ignores) {
     _icons=[icons copy];
     if (renderer) {
         _overlay=panel(screen.frame,NSFloatingWindowLevel+2,YES);
-        _view=[[MTKView alloc] initWithFrame:NSMakeRect(0,0,screen.frame.size.width,screen.frame.size.height) device:renderer.device];
+        _view=[[DDOverlay alloc] initWithFrame:NSMakeRect(0,0,screen.frame.size.width,screen.frame.size.height) device:renderer.device];
         _view.colorPixelFormat=MTLPixelFormatBGRA8Unorm;
         _view.clearColor=MTLClearColorMake(0,0,0,0);
         _view.autoResizeDrawable=YES;
@@ -296,17 +303,19 @@ static NSPanel *panel(NSRect rect,NSInteger level,BOOL ignores) {
 @end
 
 // CGWindow bounds are in points with origin at the top left of the primary screen.
-// Consult only the active app's normal windows. Never read titles or capture pixels.
-static BOOL covered(NSScreen *screen,NSArray *windows,pid_t front) {
+// Evaluate each screen independently, including a fullscreen app on a non-key display.
+// CGWindowList is front-to-back. Only consider regular, visible windows at the centre.
+static BOOL covered(NSScreen *screen,NSArray *windows) {
     NSRect s=screen.frame;
     CGRect box=CGRectMake(s.origin.x,NSMaxY(NSScreen.screens.firstObject.frame)-NSMaxY(s),s.size.width,s.size.height);
+    CGPoint centre=CGPointMake(CGRectGetMidX(box),CGRectGetMidY(box));
     for (NSDictionary *info in windows) {
-        if ([info[(__bridge NSString *)kCGWindowOwnerPID] intValue]!=front ||
+        if ([info[(__bridge NSString *)kCGWindowOwnerPID] intValue]==NSProcessInfo.processInfo.processIdentifier ||
             [info[(__bridge NSString *)kCGWindowLayer] intValue]!=0 ||
             [info[(__bridge NSString *)kCGWindowAlpha] doubleValue]<.95) continue;
         CGRect rect;
         if (CGRectMakeWithDictionaryRepresentation((__bridge CFDictionaryRef)info[(__bridge NSString *)kCGWindowBounds],&rect)
-            && CGRectContainsRect(rect,CGRectInset(box,2,2))) return YES;
+            && CGRectContainsPoint(rect,centre)) return CGRectContainsRect(rect,CGRectInset(box,2,2));
     }
     return NO;
 }
@@ -323,14 +332,13 @@ static BOOL covered(NSScreen *screen,NSArray *windows,pid_t front) {
 
 @implementation DDHost
 - (void)refresh:(id)sender {
-    pid_t front=NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier;
     NSArray *windows=nil;
-    if (!_sleeping && front>0 && front!=NSProcessInfo.processInfo.processIdentifier) {
+    if (!_sleeping) {
         windows=CFBridgingRelease(CGWindowListCopyWindowInfo(kCGWindowListOptionOnScreenOnly |
             kCGWindowListExcludeDesktopElements,kCGNullWindowID));
     }
     for (DDDisplay *d in _displays) {
-        [d updateHidden:_sleeping || covered(d.screen,windows,front) paused:_manual];
+        [d updateHidden:_sleeping || covered(d.screen,windows) paused:_manual];
     }
 }
 - (void)rebuild:(id)sender {
