@@ -44,8 +44,8 @@ plist="$app/Contents/Info.plist"
 plutil -lint "$plist"
 exe=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$plist")
 binary="$app/Contents/MacOS/$exe"
-lipo -verify_arch arm64 x86_64 "$binary"
-lipo -archs "$binary"
+lipo "$binary" -verify_arch arm64 x86_64
+lipo "$binary" -archs
 mkdir "$work/image"
 ditto "$app" "$work/image/DriftDock.app"
 ln -s /Applications "$work/image/Applications"
