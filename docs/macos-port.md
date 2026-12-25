@@ -1,8 +1,8 @@
 # DriftDock 1.4.0 • macOS
 
-**UA** · Етап 8 від `38f2fd5` · **експериментальний порт**. На Windows перевірено Rust та інтерфейс. Нативна збірка, GPU Metal і робота на Mac ще потребують перевірки. Готового DMG немає.
+**UA** · Етап 8 від `38f2fd5` · **експериментальний порт**. GitHub Actions на `macos-26-arm64` зібрав універсальний `DriftDock.dmg` з коміту `a067fc6` (запуск 51797557074). Роботу застосунку на живому Mac ще не перевірено. Підпису Developer ID і нотаризації немає.
 
-**EN** · Stage 8 based on `38f2fd5` · **experimental port**. Rust and frontend checks ran on Windows. The native build, Metal rendering and Mac desktop behavior still require validation. No DMG has been produced.
+**EN** · Stage 8 based on `38f2fd5` · **experimental port**. GitHub Actions on `macos-26-arm64` built a universal `DriftDock.dmg` from commit `a067fc6` (run 51797557074). The app has not been tried on a physical Mac yet. It has no Developer ID signature and is not notarized.
 
 [Аудит залежностей / Dependency audit](macos-port-audit.md)
 
@@ -30,6 +30,26 @@
 ### Remaining gaps
 
 The native status item takes the place of the custom upper strip. Windows widget parity, manual pins and drag, window thumbnails, search, media and hardware integrations, Weather Sync, wallpaper, depth, network scenes and advanced HLSL effects remain outstanding. Accumulation covers ground and the bottom dock. Music-based triggers have no live input. Chameleon uses a time-based palette. System cursor replacement and Windows hooks stay on Windows. Apple's Dock is left intact.
+
+## Встановлення з DMG / Install from the DMG
+
+**UA**
+
+1. Завантажте `DriftDock.dmg`. Файл збірки CI лежить в артефакті `DriftDock-universal`, а GitHub віддає артефакти лише після входу в акаунт. Артефакт запуску 51797557074 зникає 2027-01-01 о 15:19 за Варшавою. Публічного посилання на macOS-файл поки немає.
+2. За бажанням звірте контрольну суму: `shasum -a 256 DriftDock.dmg`. Для збірки `a067fc6` вона дорівнює `99d5ffbe2f791ea91c72a8747d54dd3af7ae79bf73d9def9591ef5844d70688e`.
+3. Відкрийте DMG і перетягніть `DriftDock.app` на `Applications`.
+4. Потрібна macOS 13 або новіша, підходить і Intel, і Apple Silicon.
+5. Застосунок не підписаний Developer ID і не нотаризований, тому під час першого запуску macOS його заблокує. На macOS 15 Sequoia і новіших пункт «Відкрити» через Control-click вже не обходить цю перевірку. Один раз відкрийте застосунок подвійним кліком, потім перейдіть у System Settings → Privacy & Security, прокрутіть до розділу Security і натисніть **Open Anyway**, підтвердіть паролем і ще раз натисніть **Open**. Кнопка доступна приблизно годину після заблокованого запуску. macOS запам'ятає виняток, а захист системи лишається ввімкненим. Вимикати Gatekeeper не потрібно.
+6. Док з'являється на екрані, а сніжинка в рядку меню відкриває Settings, паузу, Open at Login і вихід.
+
+**EN**
+
+1. Download `DriftDock.dmg`. The CI build is stored as the `DriftDock-universal` artifact, and GitHub serves artifacts only to signed-in users. The artifact of run 51797557074 expires on 2027-01-01 at 14:19 UTC. There is no public macOS download link yet.
+2. Optionally check the file with `shasum -a 256 DriftDock.dmg`. For build `a067fc6` the value is `99d5ffbe2f791ea91c72a8747d54dd3af7ae79bf73d9def9591ef5844d70688e`.
+3. Open the DMG and drag `DriftDock.app` onto `Applications`.
+4. macOS 13 or later is required, on Intel or Apple Silicon.
+5. The app is not signed with a Developer ID and not notarized, so macOS blocks the first launch. On macOS 15 Sequoia and later, Control-click → Open no longer bypasses that check. Open the app once with a double-click, then go to System Settings → Privacy & Security, scroll to Security, click **Open Anyway**, confirm with your password and click **Open** again. The button stays available for about an hour after the blocked launch. macOS remembers the exception and keeps its protection on. There is no need to disable Gatekeeper.
+6. The dock appears on screen. The snowflake in the menu bar opens Settings, pause, Open at Login and Quit.
 
 ## Збірка на Mac / Build on a Mac
 
