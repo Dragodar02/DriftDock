@@ -35,7 +35,7 @@ The native status item takes the place of the custom upper strip. Windows widget
 
 **UA**
 
-1. Завантажте `DriftDock.dmg`. Файл збірки CI лежить в артефакті `DriftDock-universal`, а GitHub віддає артефакти лише після входу в акаунт. Артефакт запуску 51797557074 зникає 2027-01-01 о 15:19 за Варшавою. Публічного посилання на macOS-файл поки немає.
+1. Завантажте `DriftDock.dmg` з передрелізу [DriftDock macOS 1.4.0 (experimental)](https://github.com/Dragodar02/DriftDock/releases/tag/macos-1.4.0). Це публічне посилання, входити в GitHub не треба. Там лежить збірка з коміту `a067fc6`. Артефакти CI `DriftDock-universal` для завантаження потребують входу в GitHub і зберігаються 7 днів.
 2. За бажанням звірте контрольну суму: `shasum -a 256 DriftDock.dmg`. Для збірки `a067fc6` вона дорівнює `99d5ffbe2f791ea91c72a8747d54dd3af7ae79bf73d9def9591ef5844d70688e`.
 3. Відкрийте DMG і перетягніть `DriftDock.app` на `Applications`.
 4. Потрібна macOS 13 або новіша, підходить і Intel, і Apple Silicon.
@@ -44,7 +44,7 @@ The native status item takes the place of the custom upper strip. Windows widget
 
 **EN**
 
-1. Download `DriftDock.dmg`. The CI build is stored as the `DriftDock-universal` artifact, and GitHub serves artifacts only to signed-in users. The artifact of run 51797557074 expires on 2027-01-01 at 14:19 UTC. There is no public macOS download link yet.
+1. Download `DriftDock.dmg` from the prerelease [DriftDock macOS 1.4.0 (experimental)](https://github.com/Dragodar02/DriftDock/releases/tag/macos-1.4.0). The link is public and needs no GitHub login. It holds the build from commit `a067fc6`. The `DriftDock-universal` CI artifacts require a GitHub login to download and are kept for 7 days.
 2. Optionally check the file with `shasum -a 256 DriftDock.dmg`. For build `a067fc6` the value is `99d5ffbe2f791ea91c72a8747d54dd3af7ae79bf73d9def9591ef5844d70688e`.
 3. Open the DMG and drag `DriftDock.app` onto `Applications`.
 4. macOS 13 or later is required, on Intel or Apple Silicon.
