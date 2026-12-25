@@ -7,6 +7,7 @@ pub mod cursors;
 
 use std::fs;
 use std::path::{Path, PathBuf};
+#[cfg(windows)]
 use std::sync::atomic::{AtomicU64, Ordering, fence};
 
 use serde::{Deserialize, Serialize};
@@ -543,6 +544,13 @@ impl DriftDockSettings {
 
 /// Standard DriftDock config root (`%APPDATA%\DriftDock`).
 #[must_use]
+#[cfg(target_os = "macos")]
+pub fn config_dir() -> PathBuf {
+    std::env::home_dir().expect("macOS home directory").join("Library/Application Support/DriftDock")
+}
+
+#[must_use]
+#[cfg(not(target_os = "macos"))]
 pub fn config_dir() -> PathBuf {
     if let Some(appdata) = std::env::var_os("APPDATA") {
         PathBuf::from(appdata).join("DriftDock")
@@ -725,6 +733,7 @@ pub struct BridgeSnapshot {
 
 pub const BRIDGE_FLAG_DOCK_EXPANDED: u32 = 1 << 0;
 
+#[cfg(windows)]
 #[repr(C)]
 struct SharedMemoryBlock {
     seq: AtomicU64,

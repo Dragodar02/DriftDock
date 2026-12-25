@@ -4,7 +4,9 @@
 //! `%APPDATA%\DriftDock\cursors-backup.json` before changing anything, so disabling
 //! winter cursors restores the exact previous cursor scheme in one step.
 
+#[cfg(windows)]
 use std::collections::BTreeMap;
+#[cfg(windows)]
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -19,6 +21,7 @@ use windows::Win32::UI::WindowsAndMessaging::{SPI_SETCURSORS, SPIF_SENDCHANGE, S
 #[cfg(windows)]
 use windows::core::{PCWSTR, w};
 
+#[cfg(windows)]
 const CURSOR_MAP: &[(&str, &str)] = &[
     ("Arrow", "winter_arrow.cur"),
     ("Hand", "winter_link.cur"),

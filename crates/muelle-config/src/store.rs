@@ -42,6 +42,13 @@ pub fn migrate_legacy_folder() {
 }
 
 #[must_use]
+#[cfg(target_os = "macos")]
+pub fn default_path() -> PathBuf {
+    std::env::home_dir().expect("macOS home directory").join("Library/Application Support/DriftDock/config.json")
+}
+
+#[must_use]
+#[cfg(not(target_os = "macos"))]
 pub fn default_path() -> PathBuf {
     PathBuf::from(env::var_os("APPDATA").unwrap_or_default())
         .join("Muelle")

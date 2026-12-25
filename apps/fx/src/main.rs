@@ -15,6 +15,8 @@ mod picture;
 mod prefs;
 mod render;
 mod santa;
+#[cfg(test)]
+mod metal;
 mod screen;
 mod seasonal_mascot;
 mod snow;

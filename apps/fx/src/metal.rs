@@ -1,0 +1,333 @@
+//! Point-space scene adapter. AppKit supplies local geometry, Metal consumes batches of quads.
+//! On Windows only the tests compile this adapter. The live renderer remains D3D11.
+use crate::{
+    santa::{self, DockZone, MascotTuning, Santa, SantaInput, SpriteDraw},
+    seasonal_mascot::{self as actors, Layers, SeasonalMascot, View, planner::Options},
+};
+use driftdock_ipc::{DriftDockSettings, MascotKind, ParticleMode};
+use snowhush_core::{
+    geometry::{Rect, V2},
+    simulation::{COLUMN_WIDTH, Mode, SnowSimulation, Sprite, WindowSurface},
+};
+
+pub const SHADER: &str = include_str!("season.metal");
+pub const ATLASES: [(&[u8], u32, u32); 13] = [
+    (actors::props::RGBA, 44, actors::props::COUNT),
+    (include_bytes!("seasonal_mascot/fox_motion.bin"), 44, 132),
+    (include_bytes!("seasonal_mascot/frog_motion.bin"), 44, 132),
+    (include_bytes!("seasonal_mascot/cat_motion.bin"), 44, 132),
+    (include_bytes!("seasonal_mascot/penguin_motion.bin"), 44, 132),
+    (include_bytes!("seasonal_mascot/bee_motion.bin"), 44, 132),
+    (include_bytes!("seasonal_mascot/hedgehog_motion.bin"), 44, 132),
+    (include_bytes!("seasonal_mascot/chameleon_motion.bin"), 44, 132),
+    (include_bytes!("seasonal_mascot/ghost_motion.bin"), 44, 132),
+    (santa::ATLAS_RGBA, 44, santa::FRAME_COUNT),
+    (santa::SCENES_ATLAS_RGBA, 44, santa::SCENES_FRAME_COUNT),
+    (santa::SLEIGH_ATLAS_RGBA, 40, santa::SLEIGH_FRAME_COUNT),
+    (santa::SPEECH_ATLAS_RGBA, 32, santa::SPEECH_FRAME_COUNT),
+];
+
+#[derive(Default, Debug, Clone, Copy)]
+#[repr(C)]
+pub struct Quad {
+    pub rect: [f32; 4],   // centre x, bottom y, width, height
+    pub paint: [f32; 4],  // rotation, opacity, program, texture index
+    pub params: [f32; 4], // UV endpoints, tint/reveal, clock
+}
+impl Quad {
+    fn sprite(s: SpriteDraw, atlas: usize, opacity: f32, tint: f32) -> Self {
+        let n = ATLASES[atlas].2 as f32;
+        let mut params = [s.frame as f32 / n, (s.frame + 1) as f32 / n, tint, 0.];
+        if s.flip_x {
+            params.swap(0, 1)
+        }
+        Self { rect: [s.x, s.y, s.width, s.height], paint: [s.angle, opacity, 0., atlas as f32], params }
+    }
+    fn effect(rect: [f32; 4], style: f32, alpha: f32, clock: f32) -> Self {
+        Self { rect, paint: [0., alpha, style, 0.], params: [0., 0., 0., clock] }
+    }
+}
+
+fn compose(out: &mut Vec<Quad>, kind: MascotKind, layers: Layers) {
+    if let Some([style, t, x, y, floor, k, opacity]) = layers.effect {
+        let shadow = opacity.abs() * (1. - (y - floor).abs() / (88. * k)).clamp(0., 1.);
+        if shadow > 0.01 {
+            out.push(Quad::effect([x, floor - 6.5 * k, 69. * k, 13. * k], -1., shadow, t))
+        }
+        if opacity > 0.01 {
+            out.push(Quad::effect([x, y - 29. * k, 114. * k, 114. * k], style, opacity, t))
+        }
+    }
+    for layer in layers.items.into_iter().flatten() {
+        let s = layer.sprite;
+        let atlas = if layer.actor { actors::style(kind) as usize } else { 0 };
+        let tint = if !layer.actor || s.frame >= 122 {
+            0.
+        } else if layers.reveal < 1. {
+            20. + layers.reveal
+        } else {
+            layers.tint_mix
+        };
+        out.push(Quad::sprite(s, atlas, layer.alpha, tint));
+    }
+}
+
+// Same deterministic camera and simulation time as render/skill_probe.rs.
+pub fn reference(kind: MascotKind, i: usize) -> Vec<Quad> {
+    let mut m = SeasonalMascot::new(73);
+    m.view = View { size: [800., 480.], ceiling: 480., dock: true, rain: true, window_edge: 132., ..Default::default() };
+    m.force = Some(i);
+    let mut layers = Layers::default();
+    for _ in 0..(actors::planner::skills(kind)[i].min * 30.) as usize {
+        layers = m
+            .step(kind, 1. / 60., Some(DockZone { left: 100., right: 700., top: 68. }), [0.; 4], Some((550., 170.)), true, SantaInput::default())
+            .layers;
+    }
+    let mut out = Vec::new();
+    compose(&mut out, kind, layers);
+    out
+}
+
+pub struct Frame {
+    pub size: [f32; 2],
+    pub zone: DockZone,
+    pub side: i8,
+    pub dt: f32,
+    pub pointer: (f32, f32),
+    pub clicked: bool,
+    pub hour: u32,
+    pub now: u64,
+    pub month: u32,
+}
+pub struct Scene {
+    actor: SeasonalMascot,
+    santa: Santa,
+    sim: SnowSimulation,
+    sprites: Vec<Sprite>,
+    columns: Vec<f32>,
+    output: Vec<Quad>,
+    last_zone: [f32; 3],
+    last_preview: Option<u64>,
+    options: Options,
+    last_config: Option<(u64, MascotKind)>,
+    mode: Option<(ParticleMode, u32)>,
+}
+impl Scene {
+    pub fn new(w: f32, h: f32, seed: u64) -> Self {
+        Self {
+            actor: SeasonalMascot::new(seed),
+            santa: Santa::new(seed),
+            sim: SnowSimulation::new(w, h, 0.),
+            sprites: Vec::new(),
+            columns: Vec::new(),
+            output: Vec::new(),
+            last_zone: [0.; 3],
+            last_preview: None,
+            options: Options::default(),
+            last_config: None,
+            mode: None,
+        }
+    }
+
+    fn particles(&mut self, f: &Frame, mode: ParticleMode, intensity: u32) {
+        if self.mode != Some((mode, intensity)) {
+            self.mode = Some((mode, intensity));
+            self.sim.set_mode(match mode {
+                ParticleMode::Rain => Mode::Rain,
+                ParticleMode::Blossom => Mode::Blossom,
+                ParticleMode::Autumn => Mode::Autumn,
+                _ => Mode::Snow,
+            });
+            self.sim.set_intensity(if mode == ParticleMode::None { 0. } else { intensity as f32 / 100. });
+        }
+        if mode == ParticleMode::None || intensity == 0 {
+            return;
+        }
+        let z = f.zone;
+        let edge = if f.side == 0 { [z.left, z.right, z.top] } else { [0.; 3] };
+        if self.last_zone != edge {
+            let surface = WindowSurface {
+                id: -3,
+                frame: Rect { x: z.left, y: z.top - 56., width: z.right - z.left, height: 56. },
+                blockers: vec![],
+                cover: vec![],
+                corner_radius: 16.,
+                corner_exponent: 2.5,
+            };
+            let empty = Default::default();
+            self.sim.update_windows(if f.side == 0 { std::slice::from_ref(&surface) } else { &[] }, f.dt, &empty, &empty, false);
+            self.last_zone = edge;
+        }
+        self.sim.step(f.dt, V2::new(f.pointer.0, f.pointer.1));
+        self.columns.resize(self.sim.column_count(), 0.);
+        for pile in self.sim.write_layers(&mut self.columns) {
+            for i in 0..pile.count {
+                let b = self.columns[pile.offset + pile.count + i];
+                let h = self.columns[pile.offset + i] - b;
+                if h > 0.1 {
+                    self.output.push(Quad::effect(
+                        [pile.origin.x + (i as f32 + 0.5) * COLUMN_WIDTH, pile.origin.y + b, COLUMN_WIDTH, h],
+                        13.,
+                        0.9,
+                        mode as u8 as f32,
+                    ));
+                }
+            }
+        }
+        self.sprites.resize(self.sim.sprite_count(), Sprite::default());
+        let n = self.sim.write_sprites(&mut self.sprites);
+        for p in &self.sprites[..n] {
+            let s = p.size.max(0.6);
+            let (style, w, h, a) = if p.rain[0] > 0. {
+                (12., s * 1.6, s * 3. + p.velocity.length() * 0.015, (-p.velocity.x).atan2(p.velocity.y))
+            } else if p.leaf[0] > 0. {
+                (if p.petal > 0. { 11. } else { 10. }, s * 2., s * (0.6 + p.leaf[2].abs()), p.leaf[1])
+            } else {
+                (9., 2. * s, 2. * s, 0.)
+            };
+            let mut q = Quad::effect([p.position.x, p.position.y - h * 0.5, w, h], style, p.alpha, p.leaf[0]);
+            q.paint[0] = a;
+            self.output.push(q);
+        }
+    }
+
+    pub fn draw(&mut self, f: Frame, dd: &DriftDockSettings) -> &[Quad] {
+        self.output.clear();
+        if !dd.fx_enabled {
+            return &self.output;
+        }
+        let [w, h] = f.size;
+        let preset = &dd.active;
+        self.particles(&f, preset.particle_mode, preset.intensity);
+        let c = &dd.mascot_config;
+        let mut kind = c.resolve(preset.mascot, f.now);
+        if f.month == 10 && c.character_mode == driftdock_ipc::CharacterMode::SeasonalMix && preset.mascot == MascotKind::Fox {
+            kind = MascotKind::Ghost
+        }
+        if kind == MascotKind::None || c.disabled_characters.contains(&kind) {
+            return &self.output;
+        }
+        if self.last_config != Some((dd.revision, kind)) {
+            self.options = Options::from_settings(dd, kind);
+            self.last_config = Some((dd.revision, kind));
+        }
+        let preview = self.options.preview.filter(|(stamp, _)| self.last_preview.is_some_and(|last| last != *stamp)).map(|(_, i)| i);
+        self.last_preview = Some(c.preview_at);
+        let tuning = MascotTuning {
+            scale: c.scale.clamp(65, 150) as f32 / 100.,
+            speed: c.speed.clamp(50, 160) as f32 / 100.,
+            magic_aura: c.magic_aura,
+            aura_palette: driftdock_ipc::aura_style_index(&c.aura_style),
+            speech_bubbles: c.speech_bubbles,
+            snowball_roll: c.snowball_roll,
+            sleigh_flights: c.sleigh_flights && f.side == 0,
+        };
+        let input = SantaInput { left_clicked: f.clicked, ..Default::default() };
+        let view = View {
+            size: f.size,
+            side: f.side,
+            hour: f.hour,
+            rain: self.sim.raining(),
+            dock: true,
+            ceiling: if f.side == 0 { h } else { w },
+            window_edge: f.zone.top + 64.,
+            ..Default::default()
+        };
+        let local = view.local(f.pointer);
+        let hover = [local.0, if (local.1 - f.zone.top).abs() < 55. { 1. } else { 0. }, 12., 80.];
+        if kind == MascotKind::Santa {
+            self.santa.set_tuning(tuning);
+            let (width, height) = if f.side == 0 { (w, h) } else { (h, w) };
+            self.santa.configure_moves(self.options.disabled, preview, width, height);
+            let bar = (f.side == 0).then_some(santa::MenuBarZone { left: 0., right: w, bottom_y: h - 28., height: 28. });
+            let result = self.santa.step_with_input(f.dt, width, height, Some(f.zone), bar, hover, Some(local), f.hour, false, input);
+            if let Some((x, y)) = result.events.firework {
+                self.sim.emit_santa_firework(x, y)
+            }
+            if let Some((x, y, r)) = result.events.snowball_pop {
+                self.sim.emit_snowball_pop(x, y, r)
+            }
+            if let Some((x, r)) = result.events.scoop {
+                self.sim.scoop_dock_snow(-3, x, r);
+            }
+            for (sprite, atlas) in
+                [(result.sleigh, 11), (result.prop, 10), (result.buddy, 10), (result.santa, 9), (result.scene, 10), (result.speech, 12)]
+            {
+                if let Some(mut s) = sprite {
+                    if f.side != 0 {
+                        view.fit(&mut s)
+                    }
+                    let alpha = if atlas == 9 { 1. - result.snowball.map_or(0., |b| b.opacity) } else { 1. };
+                    self.output.push(Quad::sprite(s, atlas, alpha, 0.));
+                }
+            }
+            if let Some(b) = result.snowball {
+                let (x, y) = view.position((b.x, b.y));
+                self.output.push(Quad::effect([x, y, b.diameter, b.diameter], 9., b.opacity, 0.));
+            }
+        } else {
+            self.actor.view = view;
+            self.actor.set_tuning(tuning);
+            self.actor.options = self.options;
+            if preview.is_some() {
+                self.actor.force = preview
+            }
+            let result = self.actor.step(kind, f.dt, Some(f.zone), hover, Some(f.pointer), false, input);
+            compose(&mut self.output, kind, result.layers);
+        }
+        &self.output
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn all_88_reference_frames_have_finite_commands_and_valid_textures() {
+        assert_eq!(size_of::<Quad>(), 48);
+        assert!(SHADER.contains("seasonFragment"));
+        let mut count = 0;
+        for &kind in &driftdock_ipc::CHARACTERS[1..] {
+            for i in 0..actors::planner::skills(kind).len() {
+                let quads = reference(kind, i);
+                assert!(!quads.is_empty(), "{kind:?} {i}");
+                for q in quads {
+                    assert!(q.rect.into_iter().chain(q.paint).chain(q.params).all(f32::is_finite));
+                    let (data, h, n) = ATLASES[q.paint[3] as usize];
+                    assert_eq!(data.len(), (40 * h * n * 4) as usize);
+                    assert!(q.params[..2].iter().all(|u| (0.0..=1.0).contains(u)));
+                }
+                count += 1;
+            }
+        }
+        assert_eq!(count, 88);
+    }
+    #[test]
+    fn seasons_sides_pause_and_restart() {
+        for side in [-1, 0, 1] {
+            let mut s = Scene::new(800., 480., 73);
+            let mut dd = DriftDockSettings::default();
+            let frame = || Frame {
+                size: [800., 480.],
+                zone: DockZone { left: 60., right: 400., top: 68. },
+                side,
+                dt: 0.03,
+                pointer: (160., 70.),
+                clicked: false,
+                hour: 15,
+                now: 0,
+                month: 7,
+            };
+            for preset in driftdock_ipc::SeasonPreset::builtins().into_iter().filter(|p| p.particle_mode != ParticleMode::None) {
+                dd.active = preset;
+                for _ in 0..120 {
+                    s.draw(frame(), &dd);
+                }
+                assert!(s.draw(frame(), &dd).iter().any(|q| q.paint[2] >= 9.));
+                dd.fx_enabled = false;
+                assert!(s.draw(frame(), &dd).is_empty());
+                dd.fx_enabled = true;
+            }
+        }
+    }
+}

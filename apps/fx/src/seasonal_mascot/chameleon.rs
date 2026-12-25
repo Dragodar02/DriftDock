@@ -2,6 +2,13 @@ use super::{props::Prop::*, scene::*};
 use std::f32::consts::TAU;
 pub const ATLAS: &[u8; 40 * 44 * 4 * 8] = include_bytes!("../chameleon_atlas.bin");
 // Quantize nine points once at action start. Retain only the most frequent palette index.
+#[cfg(not(windows))]
+pub fn sample(view: View, _x: f32, _y: f32) -> u32 {
+    // No screen capture. Use a time-of-day palette instead of reading other apps.
+    match view.hour { 6..=10 => 2, 11..=16 => 3, 17..=20 => 5, _ => 4 }
+}
+
+#[cfg(windows)]
 pub fn sample(view: View, x: f32, y: f32) -> u32 {
     use windows::Win32::Graphics::Gdi::{GetDC, GetPixel, ReleaseDC};
     let [l, t, r, b] = view.monitor;

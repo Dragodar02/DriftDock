@@ -4,6 +4,7 @@
 pub mod bee;
 mod cat;
 pub mod chameleon;
+#[cfg(windows)]
 pub mod demo;
 mod fox;
 mod frog;
