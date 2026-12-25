@@ -13,7 +13,7 @@
   "bundle": {
     "active": true,
     "targets": ["app", "dmg"],
-    "icon": ["../../../assets/brand/muelle-1024.png"],
+    "icon": ["icons/icon.icns"],
     "macOS": { "minimumSystemVersion": "13.0" }
   }
 }
