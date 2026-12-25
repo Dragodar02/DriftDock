@@ -7,6 +7,7 @@
     "dev": "vite",
     "test": "node --test tests/*.test.mjs",
     "build": "tsc --noEmit && vite build",
+    "build:mac": "tsc --noEmit -p mac && vite build mac --config vite.config.ts --target safari16 --outDir ../dist-macos",
     "tauri": "tauri"
   },
   "dependencies": {

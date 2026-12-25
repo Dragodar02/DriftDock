@@ -3,26 +3,40 @@
 //!
 //! With `--update` it only refreshes cached release metadata, without a window.
 
-#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+#[cfg(target_os = "windows")]
 mod diagnostics;
+#[cfg(target_os = "windows")]
 mod navigation;
 mod releases;
+#[cfg(target_os = "windows")]
 mod search;
+#[cfg(target_os = "windows")]
 mod seasons;
+#[cfg(target_os = "windows")]
 mod wallpapers;
+#[cfg(target_os = "windows")]
 mod weather;
+#[cfg(target_os = "windows")]
 mod weather_cities;
+#[cfg(target_os = "windows")]
 mod weather_locality;
 
+#[cfg(target_os = "windows")]
 use std::{env, io, path::PathBuf, process::Command};
 
+#[cfg(target_os = "windows")]
 use muelle_config::Config;
+#[cfg(target_os = "windows")]
 use muelle_shell::{autostart, dock_link, launcher};
+#[cfg(target_os = "windows")]
 use serde::Serialize;
+#[cfg(target_os = "windows")]
 use tauri::{AppHandle, Emitter, Manager, WebviewWindowBuilder};
 
 /// The dock is installed next to this app (supports both `driftdock.exe` and `muelle.exe`).
+#[cfg(target_os = "windows")]
 fn dock_exe() -> io::Result<PathBuf> {
     let current = env::current_exe()?;
     let drift = current.with_file_name("driftdock.exe");
@@ -33,6 +47,7 @@ fn dock_exe() -> io::Result<PathBuf> {
     }
 }
 
+#[cfg(target_os = "windows")]
 #[tauri::command]
 fn get_config() -> Config {
     muelle_config::load_at_startup(&muelle_config::default_path())
@@ -44,6 +59,7 @@ fn get_config() -> Config {
 /// Writes a front-end failure to `muelle.log`, so problems the window
 /// recovers from quietly still leave a trace for bug reports. Input is
 /// trimmed and kept to one line: the log must not grow from a runaway caller.
+#[cfg(target_os = "windows")]
 #[tauri::command]
 fn log_frontend_error(context: String, message: String) {
     let one_line = |text: &str, limit: usize| -> String {
@@ -60,11 +76,13 @@ fn log_frontend_error(context: String, message: String) {
 }
 
 /// The defaults live in `muelle-config`; the window asks for them to reset.
+#[cfg(target_os = "windows")]
 #[tauri::command]
 fn default_config() -> Config {
     Config::default()
 }
 
+#[cfg(target_os = "windows")]
 #[tauri::command]
 async fn set_config(
     patch: serde_json::Map<String, serde_json::Value>,
@@ -94,6 +112,7 @@ async fn set_config(
 
 /// Read-only animation preference for the Settings view. Windows remains
 /// the source of truth; the dock owns status-item preference notifications.
+#[cfg(target_os = "windows")]
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct WindowsPreferences {
@@ -101,6 +120,7 @@ struct WindowsPreferences {
     displays: Vec<DisplayChoice>,
 }
 
+#[cfg(target_os = "windows")]
 #[derive(Serialize)]
 struct DisplayChoice {
     id: String,
@@ -110,6 +130,7 @@ struct DisplayChoice {
     primary: bool,
 }
 
+#[cfg(target_os = "windows")]
 #[tauri::command]
 async fn windows_preferences() -> Result<WindowsPreferences, String> {
     tauri::async_runtime::spawn_blocking(|| WindowsPreferences {
@@ -131,6 +152,7 @@ async fn windows_preferences() -> Result<WindowsPreferences, String> {
 
 /// The page of Windows Settings with that switch: "Animation effects" on
 /// Windows 11, "Show animations in Windows" on Windows 10.
+#[cfg(target_os = "windows")]
 #[tauri::command]
 fn open_animation_settings() -> Result<(), String> {
     let page = if muelle_shell::system::is_windows_11() {
@@ -144,6 +166,7 @@ fn open_animation_settings() -> Result<(), String> {
 /// Asks for the folder the dock shows as a menu, opened at `current`;
 /// `None` if the user cancels. The dialog runs on its own thread, so the
 /// window keeps drawing behind it.
+#[cfg(target_os = "windows")]
 #[tauri::command]
 async fn pick_folder(
     window: tauri::WebviewWindow,
@@ -162,6 +185,7 @@ async fn pick_folder(
 
 /// An app, shortcut or file for the menu bar clock to open. `apps` and `all`
 /// name the dialog's file types in the language Settings shows.
+#[cfg(target_os = "windows")]
 #[tauri::command]
 async fn pick_clock_target(
     window: tauri::WebviewWindow,
@@ -180,6 +204,7 @@ async fn pick_clock_target(
     .map_err(|error| error.to_string())
 }
 
+#[cfg(target_os = "windows")]
 #[tauri::command]
 async fn get_autostart() -> Result<bool, String> {
     let dock = dock_exe().map_err(|error| error.to_string())?;
@@ -199,6 +224,7 @@ async fn get_autostart() -> Result<bool, String> {
     .map_err(|error| error.to_string())?
 }
 
+#[cfg(target_os = "windows")]
 #[tauri::command]
 async fn set_autostart(enabled: bool) -> Result<(), String> {
     let dock = dock_exe().map_err(|error| error.to_string())?;
@@ -223,6 +249,7 @@ async fn update_shown(version: String) {
     let _ = tauri::async_runtime::spawn_blocking(move || releases::acknowledge(&version)).await;
 }
 
+#[cfg(target_os = "windows")]
 #[tauri::command]
 fn open_release_notes(tag: String) -> Result<(), String> {
     let url = releases::page(&tag).ok_or("Invalid release tag")?;
@@ -230,6 +257,7 @@ fn open_release_notes(tag: String) -> Result<(), String> {
 }
 
 /// A fixed destination: this command cannot launch arbitrary frontend input.
+#[cfg(target_os = "windows")]
 #[tauri::command]
 async fn open_repository() -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(|| {
@@ -240,6 +268,7 @@ async fn open_repository() -> Result<(), String> {
 }
 
 /// A small data URI, never a path or screenshot of the user's desktop.
+#[cfg(target_os = "windows")]
 #[tauri::command]
 async fn wallpaper_preview(window: tauri::WebviewWindow) -> Option<String> {
     let hwnd = window.hwnd().ok()?.0 as isize;
@@ -252,6 +281,7 @@ async fn wallpaper_preview(window: tauri::WebviewWindow) -> Option<String> {
 }
 
 /// A picture as a data URI, which the window may show.
+#[cfg(target_os = "windows")]
 fn data_uri(image: muelle_shell::icons::IconImage) -> Option<String> {
     use base64::Engine;
     let mut rgba = image.bgra;
@@ -282,6 +312,7 @@ fn data_uri(image: muelle_shell::icons::IconImage) -> Option<String> {
 /// Asks for a picture for the menu bar's icon and keeps a copy of it, whose
 /// path it returns; `None` if the user cancels. A picture that breaks the
 /// rules shown beside the button is refused with its `Problem` code.
+#[cfg(target_os = "windows")]
 #[tauri::command]
 async fn pick_menu_icon(
     window: tauri::WebviewWindow,
@@ -308,6 +339,7 @@ async fn pick_menu_icon(
 }
 
 /// The chosen picture, to show in the window.
+#[cfg(target_os = "windows")]
 #[tauri::command]
 async fn menu_icon_preview(path: String) -> Option<String> {
     tauri::async_runtime::spawn_blocking(move || {
@@ -318,8 +350,10 @@ async fn menu_icon_preview(path: String) -> Option<String> {
     .flatten()
 }
 
+#[cfg(target_os = "windows")]
 const UPDATE_ARG: &str = "--update";
 
+#[cfg(target_os = "windows")]
 async fn update_in_background(app: AppHandle) {
     let _ = check_update().await;
     if app.get_webview_window("main").is_none() {
@@ -328,6 +362,7 @@ async fn update_in_background(app: AppHandle) {
 }
 
 /// Opens the Settings window, or brings it forward if it is open.
+#[cfg(target_os = "windows")]
 fn show_window(app: &AppHandle, point: Option<(i32, i32)>) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.unminimize();
@@ -369,6 +404,7 @@ fn show_window(app: &AppHandle, point: Option<(i32, i32)>) {
     }
 }
 
+#[cfg(target_os = "windows")]
 fn main() {
     muelle_config::migrate_legacy_folder();
     let background = env::args().any(|arg| arg == UPDATE_ARG);
@@ -463,4 +499,11 @@ fn main() {
     if let Err(error) = result {
         eprintln!("muelle-settings: {error}");
     }
+}
+
+#[cfg(target_os = "macos")]
+mod macos;
+#[cfg(target_os = "macos")]
+fn main() {
+    macos::run();
 }

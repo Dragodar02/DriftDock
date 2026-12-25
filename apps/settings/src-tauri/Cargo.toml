@@ -13,7 +13,6 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 driftdock-ipc.workspace = true
 muelle-config.workspace = true
-muelle-shell.workspace = true
 serde.workspace = true
 tauri = { version = "2", features = [] }
 semver = "1"
@@ -22,17 +21,23 @@ semver = "1"
 tauri-plugin-single-instance = "2"
 # `generate_context!` emits serde_json values for plugin settings.
 serde_json = "1"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+driftdock-fx = { path = "../../fx" }
+reqwest = { version = "0.13", default-features = false, features = ["blocking", "native-tls", "system-proxy"] }
+
+[target.'cfg(windows)'.dependencies]
 base64 = "0.23"
 png = "0.18"
-# Reuse the Dock's HTTP/TLS stack; instantiated only for an uncached choice.
-reqwest = { version = "0.13", default-features = false, features = ["blocking", "rustls", "system-proxy"] }
 sha2 = "0.10"
+muelle-shell.workspace = true
+reqwest = { version = "0.13", default-features = false, features = ["blocking", "rustls", "system-proxy"] }
 webview2-com = "0.39"
 windows = { workspace = true, features = ["Devices_Geolocation", "Foundation", "Win32_System_Com", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell"] }
 windows-core.workspace = true
 windows-future = "0.3"
 
-[dev-dependencies]
+[target.'cfg(windows)'.dev-dependencies]
 # Test fixtures expand GitHub's RUNNER~1 temp alias (wallpapers/tests.rs).
 windows = { workspace = true, features = ["Win32_Storage_FileSystem"] }
 

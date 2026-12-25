@@ -1,0 +1,270 @@
+//! One process, one Tauri event loop. AppKit owns panels and calls the scene synchronously.
+use driftdock_fx::{
+    metal::{self, Frame, Quad, Scene},
+    santa::DockZone,
+};
+use driftdock_ipc::{DriftDockSettings, SeasonPreset};
+use muelle_config::DockPosition;
+use std::{
+    ffi::c_void,
+    sync::{LazyLock, Mutex, OnceLock},
+};
+use tauri::{AppHandle, Manager};
+
+static APP: OnceLock<AppHandle> = OnceLock::new();
+static SETTINGS: LazyLock<Mutex<DriftDockSettings>> =
+    LazyLock::new(|| Mutex::new(driftdock_ipc::load_settings()));
+
+unsafe extern "C" {
+    fn dd_start(side: i32) -> bool;
+    fn dd_side(side: i32);
+    #[cfg(test)]
+    fn dd_compare(items: *const Quad, count: usize, pixels: *mut u8) -> i32;
+}
+
+fn side(p: DockPosition) -> i32 {
+    match p {
+        DockPosition::Left => -1,
+        DockPosition::Right => 1,
+        DockPosition::Bottom => 0,
+    }
+}
+
+#[tauri::command]
+fn preferences() -> Result<(DriftDockSettings, DockPosition, Vec<SeasonPreset>), String> {
+    let dock = muelle_config::load(&muelle_config::default_path())
+        .map_err(|e| e.to_string())?
+        .unwrap_or_default();
+    Ok((
+        SETTINGS.lock().map_err(|e| e.to_string())?.clone(),
+        dock.dock_position,
+        SeasonPreset::builtins(),
+    ))
+}
+
+#[tauri::command]
+fn save_fx(mut settings: DriftDockSettings) -> Result<(), String> {
+    let mut current = SETTINGS.lock().map_err(|e| e.to_string())?;
+    settings.revision = current.revision.wrapping_add(1);
+    driftdock_ipc::save_settings(&settings).map_err(|e| e.to_string())?;
+    *current = settings;
+    Ok(())
+}
+
+#[tauri::command]
+fn place_dock(app: AppHandle, position: DockPosition) -> Result<(), String> {
+    muelle_config::update(&muelle_config::default_path(), |old| {
+        let mut cfg = old.unwrap_or_default();
+        cfg.dock_position = position;
+        Ok(cfg)
+    })
+    .map_err(|e| e.to_string())?;
+    app.run_on_main_thread(move || unsafe { dd_side(side(position)) })
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn open_release_notes(tag: String) -> Result<(), String> {
+    let url = super::releases::page(&tag).ok_or("Invalid release tag")?;
+    std::process::Command::new("/usr/bin/open")
+        .arg(url)
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
+fn show(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.show();
+        let _ = window.unminimize();
+        let _ = window.set_focus();
+    }
+}
+
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| show(app)))
+        .invoke_handler(tauri::generate_handler![
+            preferences,
+            save_fx,
+            place_dock,
+            super::check_update,
+            super::update_shown,
+            open_release_notes
+        ])
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                api.prevent_close();
+                let _ = window.hide();
+            }
+        })
+        .setup(|app| {
+            app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+            let _ = APP.set(app.handle().clone());
+            let cfg =
+                muelle_config::load_at_startup(&muelle_config::default_path())?.unwrap_or_default();
+            if !unsafe { dd_start(side(cfg.dock_position)) } {
+                return Err("DriftDock host initialization failed".into());
+            }
+            Ok(())
+        })
+        .run(tauri::generate_context!())
+        .expect("DriftDock application");
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn dd_settings() {
+    if let Some(app) = APP.get() {
+        show(app)
+    }
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn dd_quit() {
+    if let Some(app) = APP.get() {
+        app.exit(0)
+    }
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn dd_enabled(primary: bool) -> bool {
+    SETTINGS
+        .lock()
+        .is_ok_and(|s| s.fx_enabled && (primary || !s.primary_monitor_only))
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn dd_shader(len: &mut usize) -> *const u8 {
+    *len = metal::SHADER.len();
+    metal::SHADER.as_ptr()
+}
+#[unsafe(no_mangle)]
+extern "C" fn dd_atlas(index: usize, w: &mut u32, h: &mut u32) -> *const u8 {
+    let Some(&(data, height, _)) = metal::ATLASES.get(index) else {
+        return std::ptr::null();
+    };
+    *h = height;
+    *w = data.len() as u32 / (4 * height);
+    data.as_ptr()
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn dd_create(width: f32, height: f32, seed: u64) -> *mut c_void {
+    Box::into_raw(Box::new(Scene::new(width, height, seed))).cast()
+}
+// Each DDDisplay owns one scene. Destruction follows display removal, on the main thread.
+#[unsafe(no_mangle)]
+unsafe extern "C" fn dd_destroy(scene: *mut c_void) {
+    if !scene.is_null() {
+        unsafe { drop(Box::from_raw(scene.cast::<Scene>())) }
+    }
+}
+
+#[repr(C)]
+struct Inputs {
+    w: f32,
+    h: f32,
+    start: f32,
+    end: f32,
+    top: f32,
+    dt: f32,
+    x: f32,
+    y: f32,
+    side: i32,
+    clicked: u32,
+    hour: u32,
+    month: u32,
+    now: u64,
+}
+
+// Borrowed until the next draw or display teardown. Host copies to MTLBuffer immediately.
+#[unsafe(no_mangle)]
+unsafe extern "C" fn dd_frame(scene: *mut c_void, p: &Inputs, count: &mut usize) -> *const Quad {
+    *count = 0;
+    let Ok(mut dd) = SETTINGS.lock() else {
+        return std::ptr::null();
+    };
+    if dd.auto_season {
+        let season = driftdock_ipc::calendar_season_id(p.month);
+        if season != dd.active_season
+            && let Some(preset) = SeasonPreset::builtin_by_id(season)
+        {
+            dd.active_season = season.into();
+            dd.active = preset;
+            dd.revision = dd.revision.wrapping_add(1);
+        }
+    }
+    let scene = unsafe { &mut *scene.cast::<Scene>() };
+    let frame = Frame {
+        size: [p.w, p.h],
+        zone: DockZone {
+            left: p.start,
+            right: p.end,
+            top: p.top,
+        },
+        side: p.side as i8,
+        dt: p.dt.clamp(0.001, 0.05),
+        pointer: (p.x, p.y),
+        clicked: p.clicked != 0,
+        hour: p.hour,
+        now: p.now,
+        month: p.month,
+    };
+    let quads = scene.draw(frame, &dd);
+    *count = quads.len();
+    quads.as_ptr()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn native_layout_and_paths() {
+        assert_eq!(size_of::<Inputs>(), 56);
+        assert_eq!(size_of::<Quad>(), 48);
+        assert_eq!(
+            muelle_config::default_path().parent(),
+            Some(driftdock_ipc::config_dir().as_path())
+        );
+    }
+
+    #[test]
+    #[ignore = "requires a Metal device and decompressed reference frames"]
+    fn metal_against_d3d11() {
+        use std::io::Read;
+        let path = std::env::var("DRIFTDOCK_REFERENCE").expect("decompressed D3D11 reference");
+        let mut source = std::fs::File::open(path).unwrap();
+        let mut pixels = vec![0u8; 800 * 480 * 4];
+        let mut expected = pixels.clone();
+        let mut total = 0;
+        for &actor in &driftdock_ipc::CHARACTERS[1..] {
+            for i in 0..11 {
+                let commands = metal::reference(actor, i);
+                let result =
+                    unsafe { dd_compare(commands.as_ptr(), commands.len(), pixels.as_mut_ptr()) };
+                assert_eq!(result, 1, "Metal render failed");
+                source.read_exact(&mut expected).unwrap();
+                let mut foreground = 0;
+                let mut error = 0u64;
+                for (a, b) in pixels.chunks_exact(4).zip(expected.chunks_exact(4)) {
+                    if a[3].max(b[3]) > 3 {
+                        foreground += 1;
+                        error += a
+                            .iter()
+                            .zip(b)
+                            .map(|(x, y)| x.abs_diff(*y) as u64)
+                            .sum::<u64>();
+                    }
+                }
+                let mae = error as f64 / (4 * foreground) as f64;
+                println!("{actor:?} {i} foreground MAE {mae:.3}");
+                assert!(
+                    pixels.iter().any(|&v| v > 0) && mae < 12.,
+                    "{actor:?} {i}: {mae}"
+                );
+                total += 1;
+            }
+        }
+        assert_eq!(total, 88);
+    }
+}

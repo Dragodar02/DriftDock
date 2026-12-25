@@ -1,0 +1,19 @@
+{
+  "build": {
+    "beforeBuildCommand": "npm run build:mac",
+    "frontendDist": "../dist-macos"
+  },
+  "app": {
+    "windows": [{
+      "label": "main", "title": "DriftDock", "visible": false,
+      "width": 860, "height": 720, "minWidth": 480, "minHeight": 420,
+      "center": true, "resizable": true, "decorations": true
+    }]
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["app", "dmg"],
+    "icon": ["../../../assets/brand/muelle-1024.png"],
+    "macOS": { "minimumSystemVersion": "13.0" }
+  }
+}

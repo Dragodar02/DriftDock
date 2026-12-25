@@ -85,6 +85,12 @@ fn fetch(endpoint: &str) -> Result<Option<String>, ()> {
     parse(&body)
 }
 
+#[cfg(target_os = "macos")]
+fn path() -> Option<PathBuf> {
+    Some(driftdock_ipc::config_dir().join("releases.json"))
+}
+
+#[cfg(not(target_os = "macos"))]
 fn path() -> Option<PathBuf> {
     Some(PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join("DriftDock/releases.json"))
 }

@@ -1,6 +1,8 @@
 target/
 /dist
 /apps/settings/dist
+/apps/settings/dist-macos
+/apps/settings/src-tauri/gen/schemas/macOS-schema.json
 node_modules/
 /.cargo/config.toml
 *.log

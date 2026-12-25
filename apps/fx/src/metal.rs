@@ -225,6 +225,7 @@ impl Scene {
         let input = SantaInput { left_clicked: f.clicked, ..Default::default() };
         let view = View {
             size: f.size,
+            monitor: [0, 0, w as i32, h as i32],
             side: f.side,
             hour: f.hour,
             rain: self.sim.raining(),

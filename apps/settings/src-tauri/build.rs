@@ -1,3 +1,44 @@
 fn main() {
     tauri_build::build();
+
+    // cargo check from another host type-checks the Rust interface only.
+    #[cfg(target_os = "macos")]
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
+        use std::{env, path::PathBuf, process::Command};
+        println!("cargo:rerun-if-changed=macos/Host.m");
+        let object = PathBuf::from(env::var_os("OUT_DIR").unwrap()).join("Host.o");
+        let arch = match env::var("CARGO_CFG_TARGET_ARCH").unwrap().as_str() {
+            "aarch64" => "arm64",
+            "x86_64" => "x86_64",
+            _ => panic!("unsupported Mac architecture"),
+        };
+        let status = Command::new("xcrun")
+            .args([
+                "clang",
+                "-arch",
+                arch,
+                "-mmacosx-version-min=13.0",
+                "-fobjc-arc",
+                "-fmodules",
+                "-Wall",
+                "-c",
+                "macos/Host.m",
+                "-o",
+            ])
+            .arg(&object)
+            .status()
+            .expect("Xcode command line tools");
+        assert!(status.success(), "AppKit host compilation failed");
+        println!("cargo:rustc-link-arg={}", object.display());
+        for framework in [
+            "AppKit",
+            "QuartzCore",
+            "CoreGraphics",
+            "Metal",
+            "MetalKit",
+            "ServiceManagement",
+        ] {
+            println!("cargo:rustc-link-lib=framework={framework}");
+        }
+    }
 }

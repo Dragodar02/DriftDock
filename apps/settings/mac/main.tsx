@@ -1,0 +1,76 @@
+import { useEffect, useState } from "react";
+import { createRoot } from "react-dom/client";
+import { invoke } from "@tauri-apps/api/core";
+import { CharacterPicker, currentActor, useMinute } from "../src/CharacterPicker";
+import { defaultMascotConfig, type DockPosition, type DriftDockSettings, type SeasonPreset } from "../src/config";
+import "../src/character-picker.css";
+import "./style.css";
+
+type Preferences = [DriftDockSettings, DockPosition, SeasonPreset[]];
+type Release = {tag: string; version: string};
+const uk = navigator.language.startsWith("uk");
+const labels = uk ? ["Зима","Весна","Літо","Осінь"] : ["Winter","Spring","Summer","Autumn"];
+const seasons = ["winter","spring","summer","autumn"];
+const positions: DockPosition[] = ["left","bottom","right"];
+
+function Settings() {
+  const [prefs, setPrefs] = useState<Preferences>();
+  const [error, fail] = useState("");
+  const [update, notice] = useState<Release | null>(null);
+  const now = useMinute();
+  useEffect(() => {
+    invoke<Preferences>("preferences").then(setPrefs).catch(e => fail(String(e)));
+    invoke<Release | null>("check_update").then(notice).catch(e => fail(String(e)));
+  }, []);
+  if (!prefs) return <p role="status">{error || "DriftDock…"}</p>;
+  const [dd, edge, presets] = prefs;
+  const config = dd.mascotConfig ?? defaultMascotConfig;
+  const season = dd.autoSeason ? seasons[Math.floor(((new Date(now).getMonth()+1)%12)/3)] : dd.activeSeason;
+  const selected = presets.find(p => p.id === season) ?? dd.active;
+  const save = (patch: Partial<DriftDockSettings>) => {
+    const settings = {...dd, language: uk ? "uk" : "en", ...patch};
+    setPrefs([settings, edge, presets]);
+    fail("");
+    invoke("save_fx", {settings}).catch(e => fail(String(e)));
+  };
+  return <>
+    <header><h1>DriftDock</h1>
+      {update && <button onClick={()=>invoke("open_release_notes",{tag:update.tag}).catch(e=>fail(String(e)))}>
+        {uk ? "Новий випуск" : "New release"} · {update.version}</button>}
+      <label><input type="checkbox" checked={dd.fxEnabled} onChange={e=>save({fxEnabled:e.target.checked})}/>
+        {uk ? "Ефекти й персонажі" : "Effects and companions"}</label>
+    </header>
+    {error && <p role="alert">{error}</p>}
+    <section className="controls">
+      <label>{uk ? "Позиція дока" : "Dock position"}
+        <select value={edge} onChange={e=>{
+          const position = e.target.value as DockPosition;
+          setPrefs([dd,position,presets]);
+          invoke("place_dock",{position}).catch(e=>fail(String(e)));
+        }}>{positions.map((p,i)=><option key={p} value={p}>{(uk ? ["Ліворуч","Унизу","Праворуч"] : ["Left","Bottom","Right"])[i]}</option>)}</select>
+      </label>
+      <label>{uk ? "Сезон" : "Season"}
+        <select value={dd.autoSeason ? "auto" : season} onChange={e=>{
+          const active=presets.find(p=>p.id===e.target.value);
+          save(active ? {active,activeSeason:active.id,autoSeason:false} : {autoSeason:true});
+        }}>
+          <option value="auto">{uk ? "За календарем" : "Calendar"} · {labels[Math.floor(((new Date(now).getMonth()+1)%12)/3)]}</option>
+          {seasons.map((s,i)=><option key={s} value={s}>{labels[i]}</option>)}
+        </select>
+      </label>
+      <label><input type="checkbox" checked={dd.primaryMonitorOnly} onChange={e=>save({primaryMonitorOnly:e.target.checked})}/>
+        {uk ? "FX лише на основному екрані" : "FX on primary display only"}</label>
+      <label>{uk ? "Опади" : "Precipitation"}
+        <input type="range" min="0" max="100" step="5" disabled={dd.autoSeason} value={dd.autoSeason ? selected.intensity : dd.active.intensity}
+          onChange={e=>save({active:{...dd.active,intensity:Number(e.target.value)}})}/></label>
+      {(["scale","speed"] as const).map(key=><label key={key}>
+        {key==="speed" ? (uk?"Темп":"Speed") : (uk?"Розмір":"Size")} · {config[key]}%
+        <input type="range" min={key==="speed"?50:65} max={key==="speed"?160:150} step="5"
+          value={config[key]} onChange={e=>save({mascotConfig:{...config,[key]:Number(e.target.value)}})}/>
+      </label>)}
+    </section>
+    <CharacterPicker config={config} active={currentActor(config,selected.mascot,now)} language={uk?"uk":"en"}
+      enabled={dd.fxEnabled} onChange={patch=>save({mascotConfig:{...config,...patch}})}/>
+  </>;
+}
+createRoot(document.getElementById("root")!).render(<Settings/>);

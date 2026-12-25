@@ -1,0 +1,24 @@
+:root {
+  color-scheme: light dark;
+  --text: CanvasText; --text-dim: GrayText; --accent: #3685ef;
+  --card: Canvas; --segment: ButtonFace; --hover: #8299ab1e; --line: #8299ab48;
+  font: 14px -apple-system, system-ui, sans-serif;
+  accent-color: var(--accent);
+}
+body { margin: 0; background: var(--hover); }
+main { max-width: 1040px; padding: 18px 26px; margin: auto; }
+header, .controls label { display: flex; align-items: center; gap: 12px; }
+header { flex-wrap: wrap; margin-bottom: 16px; }
+h1 { margin: 0 auto 0 0; font-size: 24px; letter-spacing: -.7px; }
+section { border: 1px solid var(--line); background: var(--card); border-radius: 16px; margin-bottom: 16px; }
+.controls { display: grid; padding: 18px; grid-template-columns: repeat(auto-fit,minmax(210px,1fr)); gap: 18px; }
+.controls label { flex-wrap: wrap; justify-content: space-between; font-weight: 500; }
+.controls input[type=range] { width: 100%; }
+select, button { font: inherit; cursor: pointer; }
+.cast-tile { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 0; overflow: hidden; text-align: left; }
+.cast-tile:hover { border-color: var(--tone); }
+.season-sprite { display: block; width: 40px; height: 44px; overflow: hidden; }
+.season-sprite canvas { display: block; image-rendering: pixelated; animation: walk linear infinite; }
+@keyframes walk { to { transform: translateX(-100%); } }
+@media (prefers-reduced-motion: reduce) { .season-sprite canvas { animation: none; } }
+[role=alert] { color: #da452f; }

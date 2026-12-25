@@ -5,7 +5,15 @@ pub const ATLAS: &[u8; 40 * 44 * 4 * 8] = include_bytes!("../chameleon_atlas.bin
 #[cfg(not(windows))]
 pub fn sample(view: View, _x: f32, _y: f32) -> u32 {
     // No screen capture. Use a time-of-day palette instead of reading other apps.
-    match view.hour { 6..=10 => 2, 11..=16 => 3, 17..=20 => 5, _ => 4 }
+    if view.monitor == [0; 4] {
+        return 0; // the offscreen reference has no attached display
+    }
+    match view.hour {
+        6..=10 => 2,
+        11..=16 => 3,
+        17..=20 => 5,
+        _ => 4,
+    }
 }
 
 #[cfg(windows)]
