@@ -50,7 +50,7 @@ async function fixture(language, save) {
     index=0;
     const elements=[...children(component())];
     const fields=type=>elements.filter(e=>e.type===type).map(e=>e.props);
-    return {select:fields("select"),picker:fields(picker)[0],alert:fields("p")[0]};
+    return {select:fields("select"),picker:fields(picker)[0],alert:fields("p")[0],weather:elements.find(e=>e.type?.name==="WeatherSync")?.props};
   };
   read();
   effect();
@@ -73,6 +73,19 @@ test("Ukrainian dock, season and skill edits persist in order", async ()=>{
   assert.equal(latest.activeSeason,"spring");
   assert.equal(latest.mascotConfig.previewAt,123);
   assert.equal(latest.mascotConfig.disabledSkills[0],"cat.yawn");
+});
+
+test("weather is opt-in and does not replace the seasonal preset",async()=>{
+  const {read,writes,flush}=await fixture("en-US");
+  assert.equal(read().weather.enabled,false);
+  assert.equal(writes.length,0);
+  read().weather.toggle(true);
+  await flush();
+  assert.equal(writes[0].args.settings.weatherSync,true);
+  assert.equal(writes[0].args.settings.active.id,"winter");
+  read().weather.toggle(false);
+  await flush();
+  assert.equal(writes[1].args.settings.weatherSync,false);
 });
 
 test("calendar mode uses the local month",async()=>{

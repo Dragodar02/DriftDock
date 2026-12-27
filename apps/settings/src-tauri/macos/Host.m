@@ -18,6 +18,7 @@ typedef struct { float rect[4], paint[4], params[4]; } DDQuad;
 _Static_assert(sizeof(DDInputs)==64 && sizeof(DDQuad)==48, "Rust scene ABI");
 extern void dd_settings(void), dd_quit(void), dd_destroy(void *);
 extern bool dd_enabled(bool);
+extern void dd_weather_tick(bool);
 extern const void *dd_shader(size_t *);
 extern const void *dd_atlas(size_t, uint32_t *, uint32_t *);
 extern void *dd_create(float,float,uint64_t);
@@ -422,9 +423,12 @@ static BOOL covered(NSScreen *screen,NSArray *windows) {
         windows=CFBridgingRelease(CGWindowListCopyWindowInfo(kCGWindowListOptionOnScreenOnly |
             kCGWindowListExcludeDesktopElements,kCGNullWindowID));
     }
+    BOOL visible=NO;
     for (DDDisplay *d in _displays) {
         [d updateHidden:_sleeping || covered(d.screen,windows) paused:_manual];
+        visible |= !d.paused;
     }
+    dd_weather_tick(visible);
 }
 - (void)rebuild:(id)sender {
     NSWorkspace *workspace=NSWorkspace.sharedWorkspace;

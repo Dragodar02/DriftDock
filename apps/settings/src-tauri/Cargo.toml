@@ -24,6 +24,7 @@ serde_json = "1"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 driftdock-fx = { path = "../../fx" }
+muelle-weather = { path = "../../../crates/muelle-weather" }
 reqwest = { version = "0.13", default-features = false, features = ["blocking", "native-tls", "system-proxy"] }
 
 [target.'cfg(windows)'.dependencies]

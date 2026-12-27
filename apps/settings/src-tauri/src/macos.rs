@@ -13,6 +13,10 @@ use tauri::{AppHandle, Manager};
 
 #[path = "../../../../crates/muelle-search/src/calc.rs"]
 mod calc;
+#[path = "mac_weather.rs"]
+mod weather;
+#[path = "weather_cities.rs"]
+mod weather_cities;
 
 // Bound the native field input and copy the formatted answer into the caller's buffer.
 #[unsafe(no_mangle)]
@@ -80,6 +84,7 @@ fn save_fx(mut settings: DriftDockSettings) -> Result<(), String> {
     let mut current = SETTINGS.lock().map_err(|e| e.to_string())?;
     settings.revision = current.revision.wrapping_add(1);
     driftdock_ipc::save_settings(&settings).map_err(|e| e.to_string())?;
+    weather::set_enabled(settings.weather_sync);
     *current = settings;
     Ok(())
 }
@@ -117,7 +122,11 @@ fn show(app: &AppHandle) {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| show(app)))
+        .manage(weather_cities::CitySearch::default())
         .invoke_handler(tauri::generate_handler![
+            weather_cities::search_weather_cities,
+            weather::set_weather_city,
+            weather::weather_status,
             preferences,
             save_fx,
             place_dock,
@@ -136,6 +145,10 @@ pub fn run() {
             let _ = APP.set(app.handle().clone());
             let cfg =
                 muelle_config::load_at_startup(&muelle_config::default_path())?.unwrap_or_default();
+            weather::configure(
+                SETTINGS.lock().is_ok_and(|s| s.weather_sync),
+                cfg.selected_weather_city().cloned(),
+            );
             if !unsafe { dd_start(side(cfg.dock_position)) } {
                 return Err("DriftDock host initialization failed".into());
             }
@@ -244,6 +257,7 @@ unsafe extern "C" fn dd_frame(scene: *mut c_void, p: &Inputs, count: &mut usize)
         now: p.now,
         month: p.month,
         top_inset: p.top_inset,
+        weather: weather::current(),
     };
     let quads = scene.draw(frame, &dd);
     *count = quads.len();

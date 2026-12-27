@@ -11,7 +11,13 @@ workspace = true
 [dependencies]
 chrono = { version = "0.4", default-features = false, features = ["std"] }
 chrono-tz = "0.10"
-reqwest = { version = "0.13", default-features = false, features = ["blocking", "gzip", "rustls", "system-proxy"] }
 serde.workspace = true
 serde_json = "1"
 thiserror.workspace = true
+
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+reqwest = { version = "0.13", default-features = false, features = ["blocking", "gzip", "rustls", "system-proxy"] }
+
+# Match the host's Security.framework backend on Apple platforms.
+[target.'cfg(target_os = "macos")'.dependencies]
+reqwest = { version = "0.13", default-features = false, features = ["blocking", "gzip", "native-tls", "system-proxy"] }

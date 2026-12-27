@@ -22,3 +22,9 @@ select, button { font: inherit; cursor: pointer; }
 @keyframes walk { to { transform: translateX(-100%); } }
 @media (prefers-reduced-motion: reduce) { .season-sprite canvas { animation: none; } }
 [role=alert] { color: #da452f; }
+.weather { display: flex; flex-wrap: wrap; align-items: center; padding: 16px 18px; gap: 12px; }
+.weather label { font-weight: 500; }
+.weather output { overflow-wrap: anywhere; }
+.weather form { display: flex; gap: 6px; margin-left: auto; }
+.weather input[type=search] { min-width: 110px; max-width: 170px; padding: 4px; font: inherit; }
+.weather small { flex: 1 1 100%; color: var(--text-dim); line-height: 1.5; }

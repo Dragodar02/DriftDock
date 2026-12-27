@@ -2380,6 +2380,7 @@ dependencies = [
  "driftdock-ipc",
  "muelle-config",
  "muelle-shell",
+ "muelle-weather",
  "png",
  "reqwest",
  "semver",

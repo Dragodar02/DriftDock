@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { invoke } from "@tauri-apps/api/core";
 import { CharacterPicker, currentActor, useMinute } from "../src/CharacterPicker";
-import { defaultMascotConfig, type DockPosition, type DriftDockSettings, type SeasonPreset } from "../src/config";
+import { defaultMascotConfig, type WeatherCity, type DockPosition, type DriftDockSettings, type SeasonPreset } from "../src/config";
 import "../src/character-picker.css";
 import "./style.css";
 
@@ -12,6 +12,68 @@ const uk = navigator.language.startsWith("uk");
 const labels = uk ? ["Зима","Весна","Літо","Осінь"] : ["Winter","Spring","Summer","Autumn"];
 const seasons = ["winter","spring","summer","autumn"];
 const positions: DockPosition[] = ["left","bottom","right"];
+
+type Weather = { city: WeatherCity | null; celsius: number | null; stale: boolean; failed: boolean };
+
+function WeatherSync({enabled, toggle}: {enabled:boolean; toggle:(value:boolean)=>void}) {
+  const [status, show] = useState<Weather>();
+  const [query, type] = useState("");
+  const [cities, list] = useState<WeatherCity[]>([]);
+  const [busy, wait] = useState(false);
+  const [message, notify] = useState("");
+  const generation = useRef(0);
+  useEffect(()=>{
+    let live=true;
+    const refresh=async()=>{
+      const id=generation.current;
+      try {
+        const value=await invoke<Weather>("weather_status");
+        if(live && id===generation.current) show(value);
+      } catch { if(live) notify(uk?"Погода недоступна":"Weather unavailable"); }
+    };
+    void refresh();
+    const timer=window.setInterval(refresh,10000);
+    return ()=>{live=false; window.clearInterval(timer);};
+  },[enabled]);
+  async function search() {
+    if (busy || query.trim().length<2) return;
+    wait(true); list([]); notify("");
+    try {
+      const hits=await invoke<WeatherCity[]>("search_weather_cities",{query:query.trim(),language:uk?"uk":"en"});
+      list(hits);
+      if(!hits.length) notify(uk?"Місто не знайдено":"No cities found");
+    } catch { notify(uk?"Пошук недоступний":"City search unavailable"); }
+    finally {wait(false);}
+  }
+  async function choose(city:WeatherCity) {
+    generation.current++;
+    wait(true); notify("");
+    try {
+      await invoke("set_weather_city",{city});
+      generation.current++;
+      show({city,celsius:null,stale:false,failed:false});
+      list([]); type("");
+    } catch {notify(uk?"Не вдалося зберегти місто":"Could not save city");}
+    finally {wait(false);}
+  }
+  return <section className="weather">
+    <label><input type="checkbox" checked={enabled} disabled={!status?.city && !enabled}
+      onChange={e=>toggle(e.target.checked)}/>{uk?"Синхронізація погоди":"Weather Sync"}</label>
+    <output>{status?.city?.label ?? (uk?"Виберіть місто":"Choose a city")}
+      {enabled && status?.city && (status.celsius != null
+        ? ` · ${Math.round(status.celsius)} °C${status.stale?" *":""}`
+        : status.failed ? (uk?" · сезонні опади":" · seasonal fallback") : " …")}
+    </output>
+    <form onSubmit={e=>{ e.preventDefault(); void search(); }}>
+      <input type="search" aria-label={uk?"Місто":"City"} placeholder={uk?"Назва міста":"City name"}
+        value={query} disabled={busy} maxLength={100} onChange={e=>{type(e.target.value);list([]);notify("");}}/>
+      <button disabled={busy || query.trim().length<2}>{uk?"Знайти":"Find city"}</button>
+    </form>
+    {cities.map((city,i)=><button key={i} disabled={busy} onClick={()=>choose(city)}>{city.label}</button>)}
+    {message && <span role="status">{message}</span>}
+    <small>{uk?"Назва надсилається під час пошуку, приблизні координати — після ввімкнення синхронізації. * Збережені дані.":"Search sends the city name. Sync sends approximate coordinates when enabled. * Cached data."} · Open-Meteo (CC BY 4.0)</small>
+  </section>;
+}
 
 function Settings() {
   const [prefs, setPrefs] = useState<Preferences>();
@@ -89,6 +151,7 @@ function Settings() {
           value={config[key]} onChange={e=>save({mascotConfig:{...config,[key]:Number(e.target.value)}})}/>
       </label>)}
     </section>
+    <WeatherSync enabled={!!dd.weatherSync} toggle={weatherSync=>save({weatherSync})}/>
     <CharacterPicker config={config} active={currentActor(config,selected.mascot,now)} language={uk?"uk":"en"}
       enabled={dd.fxEnabled} onChange={patch=>save({mascotConfig:{...config,...patch}})}/>
   </>;

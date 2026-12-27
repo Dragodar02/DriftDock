@@ -109,6 +109,7 @@ pub struct Frame {
     pub now: u64,
     pub month: u32,
     pub top_inset: f32,
+    pub weather: Option<(u8, bool)>,
 }
 pub struct Scene {
     actor: SeasonalMascot,
@@ -215,7 +216,9 @@ impl Scene {
         let t = self.elapsed;
         let palette = driftdock_ipc::season_palette_index(&preset.id, preset.particle_mode);
         let summer = palette == driftdock_ipc::PALETTE_SUMMER && !(5..20).contains(&f.hour);
-        if preset.aurora && (summer || (preset.garland && !(6..22).contains(&f.hour))) {
+        let weather = f.weather.filter(|_| dd.weather_sync);
+        let clear_night = weather == Some((driftdock_ipc::WEATHER_CLEAR, true));
+        if (preset.aurora && summer) || (preset.garland && (clear_night || (preset.aurora && !(6..22).contains(&f.hour)))) {
             self.output.push(Quad {
                 rect: [w * 0.5, h - 150., w, 150.],
                 paint: [0., 1., 15., 0.],
@@ -229,7 +232,8 @@ impl Scene {
                 params: [f32::from(palette), 1., 0., t],
             });
         }
-        self.particles(&f, preset.particle_mode, preset.intensity);
+        let mode = weather.map_or(preset.particle_mode, |(condition, _)| driftdock_ipc::weather_override_mode(condition, preset.particle_mode));
+        self.particles(&f, mode, preset.intensity);
         let c = &dd.mascot_config;
         let mut kind = c.resolve(preset.mascot, f.now);
         if f.month == 10 && c.character_mode == driftdock_ipc::CharacterMode::SeasonalMix && preset.mascot == MascotKind::Fox {
@@ -458,6 +462,7 @@ mod tests {
             now: 0,
             month: 1,
             top_inset: 32.,
+            weather: None,
         };
         let night = scene.draw(frame(22), &dd);
         assert_eq!(night.len(), 2);
@@ -471,6 +476,21 @@ mod tests {
         assert!(scene.draw(frame(5), &dd).is_empty());
         dd.active.aurora = false;
         assert!(scene.draw(frame(20), &dd).is_empty());
+        dd.active.id = "spring".into();
+        dd.active.garland = true;
+        dd.active.particle_mode = ParticleMode::Blossom;
+        dd.weather_sync = true;
+        let wet = |c| Frame { weather: Some((c, true)), ..frame(15) };
+        assert_eq!(scene.draw(wet(driftdock_ipc::WEATHER_CLEAR), &dd).len(), 2);
+        for (c, expected) in [(driftdock_ipc::WEATHER_RAIN, ParticleMode::Rain), (driftdock_ipc::WEATHER_SNOW, ParticleMode::Snow)] {
+            scene.draw(wet(c), &dd);
+            assert_eq!(scene.mode.unwrap().0, expected);
+        }
+        scene.draw(frame(15), &dd);
+        assert_eq!(scene.mode.unwrap().0, ParticleMode::Blossom);
+        dd.weather_sync = false;
+        scene.draw(wet(driftdock_ipc::WEATHER_RAIN), &dd);
+        assert_eq!(scene.mode.unwrap().0, ParticleMode::Blossom);
     }
     #[test]
     fn seasons_sides_pause_and_restart() {
@@ -488,6 +508,7 @@ mod tests {
                 now: 0,
                 month: 7,
                 top_inset: 24.,
+                weather: None,
             };
             for preset in driftdock_ipc::SeasonPreset::builtins().into_iter().filter(|p| p.particle_mode != ParticleMode::None) {
                 dd.active = preset;
