@@ -10,9 +10,10 @@ typedef struct {
     int32_t side;
     uint32_t clicked,hour,month;
     uint64_t now;
+    float topInset;
 } DDInputs;
 typedef struct { float rect[4], paint[4], params[4]; } DDQuad;
-_Static_assert(sizeof(DDInputs)==56 && sizeof(DDQuad)==48, "Rust scene ABI");
+_Static_assert(sizeof(DDInputs)==64 && sizeof(DDQuad)==48, "Rust scene ABI");
 extern void dd_settings(void), dd_quit(void), dd_destroy(void *);
 extern bool dd_enabled(bool);
 extern const void *dd_shader(size_t *);
@@ -286,7 +287,8 @@ static NSPanel *panel(NSRect rect,NSInteger level,BOOL ignores) {
             _side<0 ? NSMaxX(dock)-NSMinX(screen) : _side>0 ? NSMaxX(screen)-NSMinX(dock) : NSMaxY(dock)-NSMinY(screen),
             _last ? now-_last : 1./60.,mouse.x-screen.origin.x,mouse.y-screen.origin.y,
             _side,down && !_pressed && NSPointInRect(mouse,screen),
-            (uint32_t)calendar.hour,(uint32_t)calendar.month,(uint64_t)date.timeIntervalSince1970
+            (uint32_t)calendar.hour,(uint32_t)calendar.month,(uint64_t)date.timeIntervalSince1970,
+            NSMaxY(screen)-NSMaxY(_screen.visibleFrame)
         };
         _last=now;
         _pressed=down;

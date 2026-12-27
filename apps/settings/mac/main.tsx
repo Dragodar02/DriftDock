@@ -75,6 +75,14 @@ function Settings() {
       <label>{uk ? "Опади" : "Precipitation"}
         <input type="range" min="0" max="100" step="5" disabled={dd.autoSeason} value={dd.autoSeason ? selected.intensity : dd.active.intensity}
           onChange={e=>save({active:{...dd.active,intensity:Number(e.target.value)}})}/></label>
+      {(["garland","aurora"] as const).map(key=><label key={key}>
+        <input type="checkbox" disabled={dd.autoSeason} checked={(dd.autoSeason ? selected : dd.active)[key]}
+          onChange={e=>save({active:{...dd.active,[key]:e.target.checked}})}/>
+        {key==="garland" ? (uk?"Гірлянда":"Fairy lights") : (uk?"Сяйво та світлячки":"Aurora and fireflies")}
+      </label>)}
+      <label><input type="checkbox" checked={config.magicAura}
+        onChange={e=>save({mascotConfig:{...config,magicAura:e.target.checked}})}/>
+        {uk?"Аура персонажа":"Companion aura"}</label>
       {(["scale","speed"] as const).map(key=><label key={key}>
         {key==="speed" ? (uk?"Темп":"Speed") : (uk?"Розмір":"Size")} · {config[key]}%
         <input type="range" min={key==="speed"?50:65} max={key==="speed"?160:150} step="5"

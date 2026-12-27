@@ -29,6 +29,8 @@ fi
 xcrun -sdk macosx metal -c apps/fx/src/season.metal -o "$work/season.air"
 gpu=$(xcrun swift -e 'import Metal; print(MTLCreateSystemDefaultDevice() == nil ? "absent" : "available")')
 if [[ "$gpu" == available ]]; then
+  export DRIFTDOCK_EFFECTS="$work/effects.rgba"
+  gzip -dc apps/fx/tests/d3d11-effects.rgba.gz > "$DRIFTDOCK_EFFECTS"
   cargo test --locked -p muelle-settings metal_against_d3d11 -- --ignored --nocapture
 elif [[ "$gpu" == absent ]]; then
   echo "::warning::No Metal device. Skipped D3D11 pixel comparison. Repeat on a physical Mac."

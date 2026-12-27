@@ -48,6 +48,16 @@ impl Quad {
     }
 }
 
+fn aura(out: &mut Vec<Quad>, a: Option<santa::AuraDraw>, t: f32) {
+    if let Some(a) = a {
+        out.push(Quad {
+            rect: [a.x, a.y, a.width, a.height],
+            paint: [0., 1., 16., 0.],
+            params: [a.intensity, a.burst, f32::from(a.palette) * 100. + a.seed % 90., t],
+        });
+    }
+}
+
 fn compose(out: &mut Vec<Quad>, kind: MascotKind, layers: Layers) {
     if let Some([style, t, x, y, floor, k, opacity]) = layers.effect {
         let shadow = opacity.abs() * (1. - (y - floor).abs() / (88. * k)).clamp(0., 1.);
@@ -98,6 +108,7 @@ pub struct Frame {
     pub hour: u32,
     pub now: u64,
     pub month: u32,
+    pub top_inset: f32,
 }
 pub struct Scene {
     actor: SeasonalMascot,
@@ -106,6 +117,7 @@ pub struct Scene {
     sprites: Vec<Sprite>,
     columns: Vec<f32>,
     output: Vec<Quad>,
+    elapsed: f32,
     last_zone: [f32; 3],
     last_preview: Option<u64>,
     options: Options,
@@ -121,6 +133,7 @@ impl Scene {
             sprites: Vec::new(),
             columns: Vec::new(),
             output: Vec::new(),
+            elapsed: 0.,
             last_zone: [0.; 3],
             last_preview: None,
             options: Options::default(),
@@ -198,6 +211,24 @@ impl Scene {
         }
         let [w, h] = f.size;
         let preset = &dd.active;
+        self.elapsed += f.dt;
+        let t = self.elapsed;
+        let palette = driftdock_ipc::season_palette_index(&preset.id, preset.particle_mode);
+        let summer = palette == driftdock_ipc::PALETTE_SUMMER && !(5..20).contains(&f.hour);
+        if preset.aurora && (summer || (preset.garland && !(6..22).contains(&f.hour))) {
+            self.output.push(Quad {
+                rect: [w * 0.5, h - 150., w, 150.],
+                paint: [0., 1., 15., 0.],
+                params: [if summer { 0.18 } else { 0.13 }, f32::from(palette), 0., t],
+            });
+        }
+        if preset.garland {
+            self.output.push(Quad {
+                rect: [w * 0.5, h - f.top_inset - 34., w, 34.],
+                paint: [0., 1., 14., 0.],
+                params: [f32::from(palette), 1., 0., t],
+            });
+        }
         self.particles(&f, preset.particle_mode, preset.intensity);
         let c = &dd.mascot_config;
         let mut kind = c.resolve(preset.mascot, f.now);
@@ -251,6 +282,14 @@ impl Scene {
             if let Some((x, r)) = result.events.scoop {
                 self.sim.scoop_dock_snow(-3, x, r);
             }
+            aura(
+                &mut self.output,
+                result.aura.map(|mut a| {
+                    (a.x, a.y) = view.position((a.x, a.y));
+                    a
+                }),
+                t,
+            );
             for (sprite, atlas) in
                 [(result.sleigh, 11), (result.prop, 10), (result.buddy, 10), (result.santa, 9), (result.scene, 10), (result.speech, 12)]
             {
@@ -264,7 +303,12 @@ impl Scene {
             }
             if let Some(b) = result.snowball {
                 let (x, y) = view.position((b.x, b.y));
-                self.output.push(Quad::effect([x, y, b.diameter, b.diameter], 9., b.opacity, 0.));
+                let size = b.diameter * 1.35;
+                self.output.push(Quad {
+                    rect: [x, y - (size - b.diameter) * 0.5, size, size],
+                    paint: [0., b.opacity, 17., 0.],
+                    params: [b.roll_angle, b.crack, b.growth, t],
+                });
             }
         } else {
             self.actor.view = view;
@@ -274,6 +318,7 @@ impl Scene {
                 self.actor.force = preview
             }
             let result = self.actor.step(kind, f.dt, Some(f.zone), hover, Some(f.pointer), false, input);
+            aura(&mut self.output, result.aura, t);
             compose(&mut self.output, kind, result.layers);
         }
         &self.output
@@ -395,6 +440,39 @@ mod tests {
         println!("88 frames, minimum weighted alpha IoU {lowest:.4}");
     }
     #[test]
+    fn seasonal_lighting_tracks_clock_and_obeys_toggles_without_a_mascot() {
+        let mut scene = Scene::new(800., 480., 14);
+        let mut dd = DriftDockSettings::default();
+        dd.active.mascot = MascotKind::None;
+        dd.active.intensity = 0;
+        dd.active.garland = true;
+        dd.active.aurora = true;
+        let frame = |hour| Frame {
+            size: [800., 480.],
+            zone: DockZone { left: 60., right: 400., top: 68. },
+            side: 0,
+            dt: 0.03,
+            pointer: (0., 0.),
+            clicked: false,
+            hour,
+            now: 0,
+            month: 1,
+            top_inset: 32.,
+        };
+        let night = scene.draw(frame(22), &dd);
+        assert_eq!(night.len(), 2);
+        assert_eq!(night[0].params[0], 0.13);
+        assert_eq!(night[1].rect[1], 414.);
+        assert_eq!(scene.draw(frame(6), &dd).len(), 1);
+        dd.active.garland = false;
+        assert!(scene.draw(frame(23), &dd).is_empty());
+        dd.active.id = "summer".into();
+        assert_eq!(scene.draw(frame(20), &dd)[0].params[0], 0.18);
+        assert!(scene.draw(frame(5), &dd).is_empty());
+        dd.active.aurora = false;
+        assert!(scene.draw(frame(20), &dd).is_empty());
+    }
+    #[test]
     fn seasons_sides_pause_and_restart() {
         for side in [-1, 0, 1] {
             let mut s = Scene::new(800., 480., 73);
@@ -409,13 +487,14 @@ mod tests {
                 hour: 15,
                 now: 0,
                 month: 7,
+                top_inset: 24.,
             };
             for preset in driftdock_ipc::SeasonPreset::builtins().into_iter().filter(|p| p.particle_mode != ParticleMode::None) {
                 dd.active = preset;
                 for _ in 0..120 {
                     s.draw(frame(), &dd);
                 }
-                assert!(s.draw(frame(), &dd).iter().any(|q| q.paint[2] >= 9.));
+                assert!(s.draw(frame(), &dd).iter().any(|q| (9.0..=13.0).contains(&q.paint[2])));
                 dd.fx_enabled = false;
                 assert!(s.draw(frame(), &dd).is_empty());
                 dd.fx_enabled = true;

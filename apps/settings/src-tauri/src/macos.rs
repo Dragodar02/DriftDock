@@ -175,6 +175,7 @@ struct Inputs {
     hour: u32,
     month: u32,
     now: u64,
+    top_inset: f32,
 }
 
 // Borrowed until the next draw or display teardown. Host copies to MTLBuffer immediately.
@@ -209,6 +210,7 @@ unsafe extern "C" fn dd_frame(scene: *mut c_void, p: &Inputs, count: &mut usize)
         hour: p.hour,
         now: p.now,
         month: p.month,
+        top_inset: p.top_inset,
     };
     let quads = scene.draw(frame, &dd);
     *count = quads.len();
@@ -220,7 +222,7 @@ mod tests {
     use super::*;
     #[test]
     fn native_layout_and_paths() {
-        assert_eq!(size_of::<Inputs>(), 56);
+        assert_eq!(size_of::<Inputs>(), 64);
         assert_eq!(size_of::<Quad>(), 48);
         assert_eq!(
             muelle_config::default_path().parent(),
@@ -266,5 +268,41 @@ mod tests {
             }
         }
         assert_eq!(total, 88);
+        // D3D11 WARP fixtures use a 96-point square, neutral lighting and t=0.
+        let mut source = std::fs::File::open(std::env::var("DRIFTDOCK_EFFECTS").unwrap()).unwrap();
+        let mut rgba = vec![0; 96 * 96 * 4];
+        for (name, style, span, ground) in [
+            ("aura", 16., [0.65, 0.5], 7.),
+            ("roll", 17., [7., 0.], 0.5),
+            ("pop", 17., [-7., 1.], 1.),
+            ("garland", 14., [1., 1.], 0.),
+            ("aurora", 15., [0.13, 0.], 0.),
+            ("fireflies", 15., [0.18, 3.], 0.),
+        ] {
+            source.read_exact(&mut rgba).unwrap();
+            let quad = Quad {
+                rect: [48., 384., 96., 96.],
+                paint: [0., 1., style, 0.],
+                params: [span[0], span[1], ground, 0.],
+            };
+            assert_eq!(unsafe { dd_compare(&quad, 1, pixels.as_mut_ptr()) }, 1);
+            let (mut count, mut error, mut intersection, mut union) = (0, 0u64, 0u64, 0u64);
+            for (i, p) in rgba.chunks_exact(4).enumerate() {
+                let j = ((i / 96) * 800 + i % 96) * 4;
+                let b = &pixels[j..j + 4];
+                intersection += p[3].min(b[3]) as u64;
+                union += p[3].max(b[3]) as u64;
+                if p[3].max(b[3]) > 3 {
+                    count += 4;
+                    for k in 0..4 {
+                        error += p[k].abs_diff(b[[2, 1, 0, 3][k]]) as u64;
+                    }
+                }
+            }
+            let mae = error as f64 / count as f64;
+            let iou = intersection as f64 / union as f64;
+            println!("{name}: MAE {mae:.3}, alpha IoU {iou:.4}");
+            assert!(mae < 12. && iou > 0.90, "{name}");
+        }
     }
 }
