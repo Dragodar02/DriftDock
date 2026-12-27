@@ -1,5 +1,9 @@
 # DriftDock 1.4.0 • macOS
 
+> **Етап 9B** · [Локальні зміни, результати та приймання на Mac](macos-parity.md). Решта цієї сторінки описує етап 8 і його публічний передреліз.
+>
+> **Stage 9B** · [Local parity branch and Mac acceptance checklist (Ukrainian)](macos-parity.md). The sections below describe stage 8 and the published prerelease. The local branch adds seasonal Metal passes, pinning and drag, search, opt-in weather and static wallpaper depth, widgets, local playback and on-demand previews. Native verification remains open.
+
 **UA** · Етап 8 від `38f2fd5` · **експериментальний порт**. GitHub Actions на `macos-26-arm64` зібрав універсальний `DriftDock.dmg` з коміту `a067fc6` (запуск 51797557074). Роботу застосунку на живому Mac ще не перевірено. Підпису Developer ID і нотаризації немає.
 
 **EN** · Stage 8 based on `38f2fd5` · **experimental port**. GitHub Actions on `macos-26-arm64` built a universal `DriftDock.dmg` from commit `a067fc6` (run 51797557074). The app has not been tried on a physical Mac yet. It has no Developer ID signature and is not notarized.
