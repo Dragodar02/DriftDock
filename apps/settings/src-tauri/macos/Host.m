@@ -276,6 +276,7 @@ static NSPanel *panel(NSRect rect,NSInteger level,BOOL ignores) {
 @property BOOL primary;
 @property(copy) NSArray *depthKey;
 @property BOOL depthReady;
+@property NSUInteger depthGeneration;
 @property double nextWallpaperCheck;
 @end
 @implementation DDDisplay
@@ -361,7 +362,10 @@ static NSPanel *panel(NSRect rect,NSInteger level,BOOL ignores) {
 - (void)updateWallpaper:(BOOL)enabled windows:(NSArray *)windows {
     if (!_scene) return;
     if (!enabled) {
-        if (_depthKey) dd_depth_apply(_scene,NULL);
+        if (_depthKey) {
+            _depthGeneration++;
+            dd_depth_apply(_scene,NULL);
+        }
         _depthKey=nil;
         _depthReady=NO;
         return;
@@ -382,27 +386,34 @@ static NSPanel *panel(NSRect rect,NSInteger level,BOOL ignores) {
         [@[@"png",@"jpeg",@"jpg"] containsObject:url.pathExtension.lowercaseString];
     size_t w=round(_screen.frame.size.width),h=round(_screen.frame.size.height);
     NSDate *changed=nil;
-    if (valid) [url getResourceValue:&changed forKey:NSURLContentModificationDateKey error:nil];
-    NSArray *key=valid ? @[url,changed ?: NSDate.distantPast,@(w),@(h),@(mode),@(clip)] : nil;
+    // A failed metadata read (including access being revoked) invalidates
+    // the old terrain. Do not cache an unreadable file under a fake timestamp.
+    if (valid) [url getResourceValue:&changed forKey:NSURLContentModificationDateKey error:NULL];
+    NSArray *key=changed ? @[url,changed,@(w),@(h),@(mode),@(clip)] : nil;
     if ([_depthKey isEqual:key] || (!key && !_depthKey)) return;
     dd_depth_apply(_scene,NULL);
     _depthReady=NO;
     _depthKey=key;
+    NSUInteger generation=++_depthGeneration;
     if (!key) return;
     __weak DDDisplay *owner=self;
     dispatch_async(DDDepthWorker(), ^{
         @autoreleasepool {
             if (!owner || ![NSUserDefaults.standardUserDefaults boolForKey:DDDepthKey]) return;
-            DDDepthMap *wall=[DDMaps() objectForKey:key];
-            if (!wall) {
-                wall=DDReadDepth(url,w,h,mode,clip);
-                if (wall && [NSUserDefaults.standardUserDefaults boolForKey:DDDepthKey]) [DDMaps() setObject:wall forKey:key];
-            }
+            DDDepthMap *wall=[DDMaps() objectForKey:key] ?: DDReadDepth(url,w,h,mode,clip);
             dispatch_async(dispatch_get_main_queue(), ^{
                 DDDisplay *display=owner;
-                if (!display || ![display.depthKey isEqual:key]) return;
+                // A -> B -> A and off -> on can reuse an identical URL and
+                // timestamp. Only the latest request may repopulate the cache.
+                if (!display || display.depthGeneration!=generation ||
+                    ![NSUserDefaults.standardUserDefaults boolForKey:DDDepthKey]) return;
+                if (!wall) {
+                    display.depthKey=nil; // Retry at the next scheduled check.
+                    return;
+                }
+                [DDMaps() setObject:wall forKey:key];
                 dd_depth_apply(display.scene,wall.map);
-                display.depthReady=wall!=nil;
+                display.depthReady=YES;
             });
         }
     });

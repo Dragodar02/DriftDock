@@ -20,9 +20,8 @@ static NSString *const DDDepthKey=@"DriftDock.WallpaperDepth";
 static DDDepthMap *DDReadDepth(NSURL *url, size_t w, size_t h, NSImageScaling mode, BOOL clip) {
     if (w<320 || h<240 || w>8192 || h>8192 || w*h>12000000) return nil;
     NSNumber *regular=nil,*local=nil;
-    [url getResourceValue:&regular forKey:NSURLIsRegularFileKey error:nil];
-    [url getResourceValue:&local forKey:NSURLVolumeIsLocalKey error:nil];
-    if (!regular.boolValue || !local.boolValue) return nil;
+    if (![url getResourceValue:&local forKey:NSURLVolumeIsLocalKey error:NULL] || !local.boolValue ||
+        ![url getResourceValue:&regular forKey:NSURLIsRegularFileKey error:NULL] || !regular.boolValue) return nil;
     CGImageSourceRef src=CGImageSourceCreateWithURL((__bridge CFURLRef)url,NULL);
     if (!src) return nil;
     NSDictionary *options=@{(__bridge NSString *)kCGImageSourceCreateThumbnailFromImageAlways:@YES,
