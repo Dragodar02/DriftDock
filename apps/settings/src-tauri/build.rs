@@ -35,6 +35,22 @@ fn main() {
             .expect("Xcode command line tools");
         assert!(status.success(), "AppKit host compilation failed");
         println!("cargo:rustc-link-arg={}", object.display());
+        // rustc links with -nodefaultlibs. The @available check in DDPreviews
+        // needs Clang's __isPlatformVersionAtLeast even when Rust uses LTO.
+        // Match the compiler that produced Host.o and keep the archive after it.
+        let resources = Command::new("xcrun")
+            .args(["clang", "-print-resource-dir"])
+            .output()
+            .expect("query Clang resource directory");
+        assert!(
+            resources.status.success(),
+            "xcrun could not locate Clang resources"
+        );
+        let resources = String::from_utf8(resources.stdout).expect("Clang resource path");
+        let runtime = PathBuf::from(resources.trim()).join("lib/darwin/libclang_rt.osx.a");
+        assert!(runtime.is_file(), "missing runtime: {}", runtime.display());
+        println!("cargo:rustc-link-arg={}", runtime.display());
+
         // Host.o is linked by rustc, outside clang’s module auto-link step.
         println!("cargo:rustc-link-lib=objc");
         for framework in [
