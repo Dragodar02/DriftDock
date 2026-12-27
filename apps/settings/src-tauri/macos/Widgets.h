@@ -127,9 +127,10 @@ static NSNotificationName const DDSearchRequested=@"DriftDock.SearchRequested";
     if (hidden) { [_strip orderOut:nil]; return; }
     _clock.title=[_formatter stringFromDate:NSDate.date];
     [_clock setAccessibilityLabel:_clock.title];
-    float temperature;
-    uint8_t condition;
-    bool stale;
+    // The Rust receiver borrows initialized values, including a valid C bool.
+    float temperature=0;
+    uint8_t condition=0;
+    bool stale=false;
     if (dd_temperature(&temperature,&condition,&stale)) {
         NSArray *icons=@[@"",@"☀",@"☁",@"☂",@"❄",@"ϟ"];
         NSString *symbol=condition<icons.count ? icons[condition] : @"";

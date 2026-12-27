@@ -58,7 +58,7 @@ extern const DDQuad *dd_frame(void *,const DDInputs *,size_t *);
     if (!_pipeline || !_queue) { NSLog(@"DriftDock pipeline: %@",error); return nil; }
     NSMutableArray *textures=[NSMutableArray array];
     for (size_t i=0;;i++) {
-        uint32_t w,h;
+        uint32_t w=0,h=0;
         const void *rgba=dd_atlas(i,&w,&h);
         if (!rgba) break;
         MTLTextureDescriptor *desc=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA8Unorm
