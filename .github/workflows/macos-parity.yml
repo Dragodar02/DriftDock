@@ -1,0 +1,39 @@
+name: DriftDock macOS parity
+on:
+  push:
+    branches: [codex/driftdock-macos-parity]
+
+permissions:
+  contents: read
+
+jobs:
+  verify-parity:
+    runs-on: macos-latest
+    timeout-minutes: 120
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "13.0"
+      CARGO_TERM_COLOR: always
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: apps/settings/package-lock.json
+      - name: Prepare both Rust architectures and the locked UI
+        run: |
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+          npm ci --prefix apps/settings --no-audit --no-fund
+      - name: Verify native code, model, shaders and universal app
+        run: bash packaging/macos.sh --parity
+      - name: Keep the parity image for this commit only
+        uses: actions/upload-artifact@v4
+        with:
+          name: DriftDock-parity-${{ github.sha }}
+          path: |
+            target/macos-parity/DriftDock-parity.dmg
+            target/macos-parity/DriftDock-parity.dmg.sha256
+          if-no-files-found: error
+          retention-days: 7
