@@ -256,6 +256,7 @@ struct Inputs {
     month: u32,
     now: u64,
     top_inset: f32,
+    music: u32,
 }
 
 // Borrowed until the next draw or display teardown. Host copies to MTLBuffer immediately.
@@ -292,6 +293,7 @@ unsafe extern "C" fn dd_frame(scene: *mut c_void, p: &Inputs, count: &mut usize)
         month: p.month,
         top_inset: p.top_inset,
         weather: weather::current(),
+        music: p.music != 0,
     };
     let quads = scene.draw(frame, &dd);
     *count = quads.len();
@@ -323,6 +325,7 @@ mod tests {
     #[test]
     fn native_layout_and_paths() {
         assert_eq!(size_of::<Inputs>(), 64);
+        assert_eq!(std::mem::offset_of!(Inputs, music), 60);
         assert_eq!(size_of::<Quad>(), 48);
         assert_eq!(
             muelle_config::default_path().parent(),

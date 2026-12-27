@@ -6,6 +6,8 @@ fn main() {
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
         use std::{env, path::PathBuf, process::Command};
         println!("cargo:rerun-if-changed=macos/Host.m");
+        println!("cargo:rerun-if-changed=macos/Widgets.h");
+        println!("cargo:rerun-if-changed=macos/Previews.h");
         println!("cargo:rerun-if-changed=macos/Wallpaper.h");
         println!("cargo:rerun-if-changed=macos/Search.h");
         println!("cargo:rerun-if-changed=macos/DockPins.h");
@@ -36,6 +38,8 @@ fn main() {
         for framework in [
             "AppKit",
             "QuartzCore",
+            "ScreenCaptureKit",
+            "AVFoundation",
             "ImageIO",
             "UniformTypeIdentifiers",
             "CoreGraphics",

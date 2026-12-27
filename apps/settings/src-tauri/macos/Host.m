@@ -4,6 +4,7 @@
 #import <QuartzCore/QuartzCore.h>
 #import <ServiceManagement/ServiceManagement.h>
 #include <stdbool.h>
+#include <stddef.h>
 #import "DockPins.h"
 #import "Search.h"
 #import "Wallpaper.h"
@@ -14,9 +15,10 @@ typedef struct {
     uint32_t clicked,hour,month;
     uint64_t now;
     float topInset;
+    uint32_t music;
 } DDInputs;
 typedef struct { float rect[4], paint[4], params[4]; } DDQuad;
-_Static_assert(sizeof(DDInputs)==64 && sizeof(DDQuad)==48, "Rust scene ABI");
+_Static_assert(sizeof(DDInputs)==64 && offsetof(DDInputs,music)==60 && sizeof(DDQuad)==48, "Rust scene ABI");
 extern void dd_settings(void), dd_quit(void), dd_destroy(void *);
 extern bool dd_enabled(bool);
 extern void dd_weather_tick(bool);
@@ -146,6 +148,9 @@ static NSPanel *panel(NSRect rect,NSInteger level,BOOL ignores) {
     return p;
 }
 
+#import "Widgets.h"
+#import "Previews.h"
+
 @interface DDButton : NSButton<NSDraggingSource>
 @property BOOL vertical;
 @property(strong) NSURL *application;
@@ -157,6 +162,9 @@ static NSPanel *panel(NSRect rect,NSInteger level,BOOL ignores) {
     if (app) DDSavePins(DDMovePin(DDPins(),app,nil,NO,[DDPins() containsObject:app]));
 }
 
+- (void)preview:(NSMenuItem *)sender {
+    [DDPreviews.shared show:sender.representedObject];
+}
 - (NSMenu *)menuForEvent:(NSEvent *)event {
     NSString *app=DDAppIdentity(_application);
     if (!app) return [super menuForEvent:event];
@@ -165,6 +173,13 @@ static NSPanel *panel(NSRect rect,NSInteger level,BOOL ignores) {
     NSMenuItem *pin=[menu addItemWithTitle:pinned?@"Unpin from Dock":@"Pin to Dock"
                                      action:@selector(togglePin:) keyEquivalent:@""];
     pin.target=self;
+    for (NSRunningApplication *running in [NSRunningApplication runningApplicationsWithBundleIdentifier:app]) {
+        if (running.terminated) continue;
+        NSMenuItem *preview=[menu addItemWithTitle:@"Preview windows…" action:@selector(preview:) keyEquivalent:@""];
+        preview.representedObject=running;
+        preview.target=self;
+        break;
+    }
     return menu;
 }
 
@@ -249,6 +264,7 @@ static NSPanel *panel(NSRect rect,NSInteger level,BOOL ignores) {
 @property(strong) NSScreen *screen;
 @property(strong) DDRenderer *renderer;
 @property(strong) NSPanel *glass,*overlay;
+@property(strong) DDWidgets *widgets;
 @property(copy) NSArray<NSPanel *> *icons;
 @property(strong) MTKView *view;
 @property int32_t side;
@@ -338,6 +354,7 @@ static NSPanel *panel(NSRect rect,NSInteger level,BOOL ignores) {
     _view.delegate=nil;
     [_overlay orderOut:nil];
     [_glass orderOut:nil];
+    [_widgets.strip orderOut:nil];
     for (NSPanel *p in _icons) [p orderOut:nil];
     dd_destroy(_scene);
 }
@@ -424,7 +441,8 @@ static NSPanel *panel(NSRect rect,NSInteger level,BOOL ignores) {
             _last ? now-_last : 1./60.,mouse.x-screen.origin.x,mouse.y-screen.origin.y,
             _side,down && !_pressed && NSPointInRect(mouse,screen),
             (uint32_t)calendar.hour,(uint32_t)calendar.month,(uint64_t)date.timeIntervalSince1970,
-            NSMaxY(screen)-NSMaxY(_screen.visibleFrame)
+            NSMaxY(screen)-NSMaxY(_screen.visibleFrame)+(_widgets.strip.visible ? 42. : 0.),
+            DDMedia.shared.player.playing
         };
         _last=now;
         _pressed=down;
@@ -463,7 +481,7 @@ static BOOL covered(NSScreen *screen,NSArray *windows) {
 @property(strong) DDSearch *launcher;
 @property(strong) DDRenderer *renderer;
 @property(copy) NSArray<DDDisplay *> *displays;
-@property(strong) NSMenuItem *pauseItem,*loginItem,*depthItem;
+@property(strong) NSMenuItem *pauseItem,*loginItem,*depthItem,*widgetsItem,*mediaItem;
 @property int32_t side;
 @property BOOL manual;
 @property BOOL sleeping;
@@ -478,10 +496,13 @@ static BOOL covered(NSScreen *screen,NSArray *windows) {
     }
     BOOL visible=NO;
     BOOL depth=[NSUserDefaults.standardUserDefaults boolForKey:DDDepthKey];
+    BOOL widgets=[NSUserDefaults.standardUserDefaults boolForKey:DDStripKey];
     for (DDDisplay *d in _displays) {
         [d updateHidden:_sleeping || covered(d.screen,windows) paused:_manual];
         [d updateWallpaper:depth windows:windows];
-        visible |= !d.paused;
+        if (widgets && !d.widgets) d.widgets=[[DDWidgets alloc] initWithScreen:d.screen];
+        [d.widgets refresh:d.hidden || !widgets];
+        visible |= !d.paused || d.widgets.strip.visible;
     }
     dd_weather_tick(visible);
 }
@@ -506,6 +527,8 @@ static BOOL covered(NSScreen *screen,NSArray *windows) {
 }
 - (void)sleepChanged:(NSNotification *)note {
     _sleeping=[note.name isEqualToString:NSWorkspaceScreensDidSleepNotification];
+    if (_sleeping) [DDPreviews.shared.panel close];
+    for (DDDisplay *display in _displays) display.nextWallpaperCheck=0;
     [self refresh:nil];
 }
 - (void)search:(id)sender {
@@ -513,6 +536,11 @@ static BOOL covered(NSScreen *screen,NSArray *windows) {
     [_launcher show];
 }
 - (void)settings:(id)sender { [NSApp activateIgnoringOtherApps:YES]; dd_settings(); }
+- (void)toggleWidgets:(id)sender {
+    BOOL enabled=![NSUserDefaults.standardUserDefaults boolForKey:DDStripKey];
+    [NSUserDefaults.standardUserDefaults setBool:enabled forKey:DDStripKey];
+    [self refresh:nil];
+}
 - (void)chooseWallpaper:(id)sender {
     NSScreen *screen=NSScreen.screens.firstObject;
     if (!screen) return;
@@ -561,6 +589,8 @@ static BOOL covered(NSScreen *screen,NSArray *windows) {
     else if (service.status==SMAppServiceStatusRequiresApproval) [SMAppService openSystemSettingsLoginItems];
 }
 - (void)menuNeedsUpdate:(NSMenu *)menu {
+    _widgetsItem.state=[NSUserDefaults.standardUserDefaults boolForKey:DDStripKey] ? NSControlStateValueOn : NSControlStateValueOff;
+    _mediaItem.title=DDMedia.shared.player.playing ? @"Pause audio" : @"Play audio";
     _depthItem.state=[NSUserDefaults.standardUserDefaults boolForKey:DDDepthKey] ? NSControlStateValueOn : NSControlStateValueOff;
     _pauseItem.title=_manual ? @"Resume effects" : @"Pause effects";
     SMAppServiceStatus state=SMAppService.mainAppService.status;
@@ -576,6 +606,10 @@ static BOOL covered(NSScreen *screen,NSArray *windows) {
     menu.delegate=self;
     [menu addItemWithTitle:@"Search…" action:@selector(search:) keyEquivalent:@"f"];
     [menu addItemWithTitle:@"DriftDock Settings…" action:@selector(settings:) keyEquivalent:@","];
+    _widgetsItem=[menu addItemWithTitle:@"Top bar and widgets" action:@selector(toggleWidgets:) keyEquivalent:@""];
+    [menu addItemWithTitle:@"Open audio files…" action:@selector(open:) keyEquivalent:@""].target=DDMedia.shared;
+    _mediaItem=[menu addItemWithTitle:@"Play audio" action:@selector(toggle:) keyEquivalent:@""];
+    _mediaItem.target=DDMedia.shared;
     _pauseItem=[menu addItemWithTitle:@"Pause effects" action:@selector(pause:) keyEquivalent:@""];
     if (!_renderer) {
         _pauseItem.action=NULL;
@@ -588,11 +622,12 @@ static BOOL covered(NSScreen *screen,NSArray *windows) {
     _loginItem=[menu addItemWithTitle:@"Open at Login" action:@selector(login:) keyEquivalent:@""];
     [menu addItem:NSMenuItem.separatorItem];
     [menu addItemWithTitle:@"Quit DriftDock" action:@selector(quit:) keyEquivalent:@"q"];
-    for (NSMenuItem *item in menu.itemArray) if (item.action) item.target=self;
+    for (NSMenuItem *item in menu.itemArray) if (item.action && !item.target) item.target=self;
     _status.menu=menu;
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(rebuild:)
         name:NSApplicationDidChangeScreenParametersNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(rebuild:) name:DDPinsChanged object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(search:) name:DDSearchRequested object:nil];
     NSNotificationCenter *events=NSWorkspace.sharedWorkspace.notificationCenter;
     for (NSString *name in @[NSWorkspaceDidLaunchApplicationNotification,NSWorkspaceDidTerminateApplicationNotification]) {
         [events addObserver:self selector:@selector(rebuild:) name:name object:nil];

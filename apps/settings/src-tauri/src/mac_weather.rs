@@ -97,6 +97,20 @@ pub fn weather_status() -> Result<Status, String> {
     })
 }
 
+#[unsafe(no_mangle)]
+extern "C" fn dd_temperature(degrees: &mut f32, condition: &mut u8, stale: &mut bool) -> bool {
+    let Ok(state) = STATE.lock() else {
+        return false;
+    };
+    let Some(cached) = state.refresh.cached(Instant::now()) else {
+        return false;
+    };
+    *degrees = cached.forecast.current.temperature_c;
+    *condition = code(cached.forecast.current.condition);
+    *stale = cached.stale;
+    true
+}
+
 pub fn current() -> Option<(u8, bool)> {
     let state = STATE.lock().ok()?;
     let obs = &state.refresh.cached(Instant::now())?.forecast.current;

@@ -110,6 +110,7 @@ pub struct Frame {
     pub month: u32,
     pub top_inset: f32,
     pub weather: Option<(u8, bool)>,
+    pub music: bool,
 }
 /// Retain only the terrain and lighting, never desktop pixels.
 #[cfg(feature = "depth-ai")]
@@ -327,7 +328,7 @@ impl Scene {
             let (width, height) = if f.side == 0 { (w, h) } else { (h, w) };
             self.santa.configure_moves(self.options.disabled, preview, width, height);
             let bar = (f.side == 0).then_some(santa::MenuBarZone { left: 0., right: w, bottom_y: h - 28., height: 28. });
-            let result = self.santa.step_with_input(f.dt, width, height, Some(f.zone), bar, hover, Some(local), f.hour, false, input);
+            let result = self.santa.step_with_input(f.dt, width, height, Some(f.zone), bar, hover, Some(local), f.hour, f.music, input);
             if let Some((x, y)) = result.events.firework {
                 self.sim.emit_santa_firework(x, y)
             }
@@ -372,7 +373,7 @@ impl Scene {
             if preview.is_some() {
                 self.actor.force = preview
             }
-            let result = self.actor.step(kind, f.dt, Some(f.zone), hover, Some(f.pointer), false, input);
+            let result = self.actor.step(kind, f.dt, Some(f.zone), hover, Some(f.pointer), f.music, input);
             aura(&mut self.output, result.aura, t);
             compose(&mut self.output, kind, result.layers);
         }
@@ -547,6 +548,7 @@ mod tests {
             month: 1,
             top_inset: 32.,
             weather: None,
+            music: false,
         };
         let night = scene.draw(frame(22), &dd);
         assert_eq!(night.len(), 2);
@@ -593,6 +595,7 @@ mod tests {
                 month: 7,
                 top_inset: 24.,
                 weather: None,
+                music: false,
             };
             for preset in driftdock_ipc::SeasonPreset::builtins().into_iter().filter(|p| p.particle_mode != ParticleMode::None) {
                 dd.active = preset;

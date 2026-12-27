@@ -7,6 +7,10 @@ export CARGO_TARGET_DIR="$PWD/target"
 mkdir -p target/macos
 out="$PWD/target/macos"
 work=$(mktemp -d "$out/build.XXXXXX")
+for cpu in arm64 x86_64; do
+  xcrun clang -arch "$cpu" -mmacosx-version-min=13.0 -fobjc-arc -fmodules -Wall \
+    -fsyntax-only apps/settings/src-tauri/macos/Host.m
+done
 xcrun clang -fobjc-arc -fmodules -Wall -framework AppKit \
   apps/settings/src-tauri/macos/NativeTests.m -o "$work/native-tests"
 "$work/native-tests"
