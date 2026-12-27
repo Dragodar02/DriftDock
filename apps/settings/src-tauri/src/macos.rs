@@ -11,6 +11,39 @@ use std::{
 };
 use tauri::{AppHandle, Manager};
 
+#[path = "../../../../crates/muelle-search/src/calc.rs"]
+mod calc;
+
+// Bound the native field input and copy the formatted answer into the caller's buffer.
+#[unsafe(no_mangle)]
+unsafe extern "C" fn dd_calculate(
+    input: *const std::ffi::c_char,
+    dest: *mut u8,
+    capacity: usize,
+) -> bool {
+    if input.is_null() || dest.is_null() {
+        return false;
+    }
+    let Ok(input) = unsafe { std::ffi::CStr::from_ptr(input) }.to_str() else {
+        return false;
+    };
+    if input.len() > 2048 {
+        return false;
+    }
+    let Some(value) = calc::evaluate(input) else {
+        return false;
+    };
+    let result = calc::format(value);
+    if result.len() >= capacity {
+        return false;
+    }
+    unsafe {
+        dest.copy_from_nonoverlapping(result.as_ptr(), result.len());
+        *dest.add(result.len()) = 0;
+    }
+    true
+}
+
 static APP: OnceLock<AppHandle> = OnceLock::new();
 static SETTINGS: LazyLock<Mutex<DriftDockSettings>> =
     LazyLock::new(|| Mutex::new(driftdock_ipc::load_settings()));
@@ -220,6 +253,25 @@ unsafe extern "C" fn dd_frame(scene: *mut c_void, p: &Inputs, count: &mut usize)
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn calculator_bridge_bounds_output() {
+        let mut bytes = [0u8; 16];
+        unsafe {
+            assert!(dd_calculate(
+                c"15% of 80".as_ptr(),
+                bytes.as_mut_ptr(),
+                bytes.len()
+            ));
+            assert_eq!(&bytes[..3], b"12\0");
+            assert!(!dd_calculate(c"30*12".as_ptr(), bytes.as_mut_ptr(), 3));
+            assert!(!dd_calculate(
+                c"Finder".as_ptr(),
+                bytes.as_mut_ptr(),
+                bytes.len()
+            ));
+        }
+    }
+
     #[test]
     fn native_layout_and_paths() {
         assert_eq!(size_of::<Inputs>(), 64);

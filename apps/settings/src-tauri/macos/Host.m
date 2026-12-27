@@ -5,6 +5,7 @@
 #import <ServiceManagement/ServiceManagement.h>
 #include <stdbool.h>
 #import "DockPins.h"
+#import "Search.h"
 
 typedef struct {
     float w,h,start,end,top,dt,x,y;
@@ -405,6 +406,7 @@ static BOOL covered(NSScreen *screen,NSArray *windows) {
 
 @interface DDHost : NSObject<NSMenuDelegate>
 @property(strong) NSStatusItem *status;
+@property(strong) DDSearch *launcher;
 @property(strong) DDRenderer *renderer;
 @property(copy) NSArray<DDDisplay *> *displays;
 @property(strong) NSMenuItem *pauseItem,*loginItem;
@@ -447,6 +449,10 @@ static BOOL covered(NSScreen *screen,NSArray *windows) {
     _sleeping=[note.name isEqualToString:NSWorkspaceScreensDidSleepNotification];
     [self refresh:nil];
 }
+- (void)search:(id)sender {
+    if (!_launcher) _launcher=[DDSearch new];
+    [_launcher show];
+}
 - (void)settings:(id)sender { [NSApp activateIgnoringOtherApps:YES]; dd_settings(); }
 - (void)pause:(id)sender {
     _manual=!_manual;
@@ -480,6 +486,7 @@ static BOOL covered(NSScreen *screen,NSArray *windows) {
     _status.button.toolTip=@"DriftDock";
     NSMenu *menu=[NSMenu new];
     menu.delegate=self;
+    [menu addItemWithTitle:@"Search…" action:@selector(search:) keyEquivalent:@"f"];
     [menu addItemWithTitle:@"DriftDock Settings…" action:@selector(settings:) keyEquivalent:@","];
     _pauseItem=[menu addItemWithTitle:@"Pause effects" action:@selector(pause:) keyEquivalent:@""];
     if (!_renderer) {
