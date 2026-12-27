@@ -1,0 +1,10 @@
+DriftDock macOS • Wallpaper depth
+
+Depth Anything V2 Small, Apache License 2.0
+https://huggingface.co/depth-anything/Depth-Anything-V2-Small
+Source revision 03876f8651c73a60fe4c2c48294e09fcb6838fcf
+Snowhush repacks the published weights for local CPU inference in
+crates/snowhush-depth/build.rs. See Depth-Anything-LICENSE-APACHE.
+
+Wallpaper depth is optional. Analysis runs locally on a static image file.
+No screenshot is needed for this feature.

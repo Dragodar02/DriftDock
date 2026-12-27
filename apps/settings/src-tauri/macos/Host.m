@@ -6,6 +6,7 @@
 #include <stdbool.h>
 #import "DockPins.h"
 #import "Search.h"
+#import "Wallpaper.h"
 
 typedef struct {
     float w,h,start,end,top,dt,x,y;
@@ -257,6 +258,9 @@ static NSPanel *panel(NSRect rect,NSInteger level,BOOL ignores) {
 @property BOOL hidden;
 @property BOOL paused;
 @property BOOL primary;
+@property(copy) NSArray *depthKey;
+@property BOOL depthReady;
+@property double nextWallpaperCheck;
 @end
 @implementation DDDisplay
 - (instancetype)initWithScreen:(NSScreen *)screen side:(int32_t)side
@@ -337,6 +341,55 @@ static NSPanel *panel(NSRect rect,NSInteger level,BOOL ignores) {
     for (NSPanel *p in _icons) [p orderOut:nil];
     dd_destroy(_scene);
 }
+- (void)updateWallpaper:(BOOL)enabled windows:(NSArray *)windows {
+    if (!_scene) return;
+    if (!enabled) {
+        if (_depthKey) dd_depth_apply(_scene,NULL);
+        _depthKey=nil;
+        _depthReady=NO;
+        return;
+    }
+    if (_paused) return;
+    if (_depthReady) DDWeatherForeground(_scene,_screen,windows,_glass.frame);
+    CFTimeInterval now=CACurrentMediaTime();
+    if (now<_nextWallpaperCheck) return;
+    _nextWallpaperCheck=now+20.;
+    NSWorkspace *workspace=NSWorkspace.sharedWorkspace;
+    NSURL *url=[workspace desktopImageURLForScreen:_screen];
+    NSDictionary *options=[workspace desktopImageOptionsForScreen:_screen];
+    NSNumber *scaling=options[NSWorkspaceDesktopImageScalingKey];
+    NSImageScaling mode=scaling ? scaling.unsignedIntegerValue : NSImageScaleProportionallyUpOrDown;
+    NSNumber *clipping=options[NSWorkspaceDesktopImageAllowClippingKey];
+    BOOL clip=clipping ? clipping.boolValue : YES;
+    BOOL valid=url.isFileURL && mode!=NSImageScaleNone &&
+        [@[@"png",@"jpeg",@"jpg"] containsObject:url.pathExtension.lowercaseString];
+    size_t w=round(_screen.frame.size.width),h=round(_screen.frame.size.height);
+    NSDate *changed=nil;
+    if (valid) [url getResourceValue:&changed forKey:NSURLContentModificationDateKey error:nil];
+    NSArray *key=valid ? @[url,changed ?: NSDate.distantPast,@(w),@(h),@(mode),@(clip)] : nil;
+    if ([_depthKey isEqual:key] || (!key && !_depthKey)) return;
+    dd_depth_apply(_scene,NULL);
+    _depthReady=NO;
+    _depthKey=key;
+    if (!key) return;
+    __weak DDDisplay *owner=self;
+    dispatch_async(DDDepthWorker(), ^{
+        @autoreleasepool {
+            if (!owner || ![NSUserDefaults.standardUserDefaults boolForKey:DDDepthKey]) return;
+            DDDepthMap *wall=[DDMaps() objectForKey:key];
+            if (!wall) {
+                wall=DDReadDepth(url,w,h,mode,clip);
+                if (wall && [NSUserDefaults.standardUserDefaults boolForKey:DDDepthKey]) [DDMaps() setObject:wall forKey:key];
+            }
+            dispatch_async(dispatch_get_main_queue(), ^{
+                DDDisplay *display=owner;
+                if (!display || ![display.depthKey isEqual:key]) return;
+                dd_depth_apply(display.scene,wall.map);
+                display.depthReady=wall!=nil;
+            });
+        }
+    });
+}
 - (void)updateHidden:(BOOL)hidden paused:(BOOL)pause {
     if (_hidden!=hidden) {
         _hidden=hidden;
@@ -410,7 +463,7 @@ static BOOL covered(NSScreen *screen,NSArray *windows) {
 @property(strong) DDSearch *launcher;
 @property(strong) DDRenderer *renderer;
 @property(copy) NSArray<DDDisplay *> *displays;
-@property(strong) NSMenuItem *pauseItem,*loginItem;
+@property(strong) NSMenuItem *pauseItem,*loginItem,*depthItem;
 @property int32_t side;
 @property BOOL manual;
 @property BOOL sleeping;
@@ -424,8 +477,10 @@ static BOOL covered(NSScreen *screen,NSArray *windows) {
             kCGWindowListExcludeDesktopElements,kCGNullWindowID));
     }
     BOOL visible=NO;
+    BOOL depth=[NSUserDefaults.standardUserDefaults boolForKey:DDDepthKey];
     for (DDDisplay *d in _displays) {
         [d updateHidden:_sleeping || covered(d.screen,windows) paused:_manual];
+        [d updateWallpaper:depth windows:windows];
         visible |= !d.paused;
     }
     dd_weather_tick(visible);
@@ -458,6 +513,34 @@ static BOOL covered(NSScreen *screen,NSArray *windows) {
     [_launcher show];
 }
 - (void)settings:(id)sender { [NSApp activateIgnoringOtherApps:YES]; dd_settings(); }
+- (void)chooseWallpaper:(id)sender {
+    NSScreen *screen=NSScreen.screens.firstObject;
+    if (!screen) return;
+    NSOpenPanel *picker=NSOpenPanel.openPanel;
+    picker.allowedContentTypes=@[UTTypeJPEG,UTTypePNG];
+    picker.canChooseDirectories=NO;
+    picker.allowsMultipleSelection=NO;
+    picker.prompt=@"Set Wallpaper";
+    picker.message=@"Set a static image on the primary display";
+    [NSApp activateIgnoringOtherApps:YES];
+    if ([picker runModal]!=NSModalResponseOK || !picker.URL) return;
+    NSError *error=nil;
+    NSDictionary *options=@{NSWorkspaceDesktopImageScalingKey:@(NSImageScaleProportionallyUpOrDown),
+                            NSWorkspaceDesktopImageAllowClippingKey:@YES};
+    if (![NSWorkspace.sharedWorkspace setDesktopImageURL:picker.URL forScreen:screen options:options error:&error]) {
+        if (error) [[NSAlert alertWithError:error] runModal];
+        return;
+    }
+    for (DDDisplay *display in _displays) display.nextWallpaperCheck=0;
+    [self refresh:nil];
+}
+- (void)toggleDepth:(id)sender {
+    BOOL enabled=![NSUserDefaults.standardUserDefaults boolForKey:DDDepthKey];
+    [NSUserDefaults.standardUserDefaults setBool:enabled forKey:DDDepthKey];
+    if (!enabled) [DDMaps() removeAllObjects];
+    for (DDDisplay *display in _displays) display.nextWallpaperCheck=0;
+    [self refresh:nil];
+}
 - (void)pause:(id)sender {
     _manual=!_manual;
     _status.button.image=[NSImage imageWithSystemSymbolName:(_manual ? @"pause.circle" : @"snowflake")
@@ -478,6 +561,7 @@ static BOOL covered(NSScreen *screen,NSArray *windows) {
     else if (service.status==SMAppServiceStatusRequiresApproval) [SMAppService openSystemSettingsLoginItems];
 }
 - (void)menuNeedsUpdate:(NSMenu *)menu {
+    _depthItem.state=[NSUserDefaults.standardUserDefaults boolForKey:DDDepthKey] ? NSControlStateValueOn : NSControlStateValueOff;
     _pauseItem.title=_manual ? @"Resume effects" : @"Pause effects";
     SMAppServiceStatus state=SMAppService.mainAppService.status;
     _loginItem.state=state==SMAppServiceStatusEnabled ? NSControlStateValueOn : NSControlStateValueOff;
@@ -498,6 +582,9 @@ static BOOL covered(NSScreen *screen,NSArray *windows) {
         _pauseItem.enabled=NO;
         [menu addItemWithTitle:@"Metal unavailable" action:NULL keyEquivalent:@""];
     }
+    [menu addItemWithTitle:@"Set Primary Wallpaper…" action:@selector(chooseWallpaper:) keyEquivalent:@""];
+    _depthItem=[menu addItemWithTitle:@"Snow depth from wallpaper" action:@selector(toggleDepth:) keyEquivalent:@""];
+    _depthItem.toolTip=@"Local static JPEG or PNG. Analysis runs on this Mac.";
     _loginItem=[menu addItemWithTitle:@"Open at Login" action:@selector(login:) keyEquivalent:@""];
     [menu addItem:NSMenuItem.separatorItem];
     [menu addItemWithTitle:@"Quit DriftDock" action:@selector(quit:) keyEquivalent:@"q"];

@@ -365,6 +365,7 @@ fragment float4 seasonFragment(Varying i [[stage_in]], texture2d<float> atlas [[
         float d = length(p);
         float3 rgb = float3(.94,.97,1.);
         float seed = i.params.w;
+        if (style == 9 && seed > 0.) rgb = mix(rgb, i.params.xyz, saturate(seed));
         if (style == 10 || style == 11) {
             d += .13*abs(p.x) + .1*sin(p.x*7.)*p.y;
             rgb = style == 10 ? mix(float3(.82,.19,.05),float3(1.,.79,.16),fract(seed*37.))

@@ -198,6 +198,40 @@ extern "C" fn dd_atlas(index: usize, w: &mut u32, h: &mut u32) -> *const u8 {
 extern "C" fn dd_create(width: f32, height: f32, seed: u64) -> *mut c_void {
     Box::into_raw(Box::new(Scene::new(width, height, seed))).cast()
 }
+// A serial utility queue computes the map. Only the main thread touches Scene.
+// AppKit owns the returned map until its memory-cache entry is released.
+#[unsafe(no_mangle)]
+unsafe extern "C" fn dd_depth_read(w: usize, h: usize, rgbx: *const u8, len: usize) -> *mut c_void {
+    if rgbx.is_null() || len > 48_000_000 {
+        return std::ptr::null_mut();
+    }
+    let pixels = unsafe { std::slice::from_raw_parts(rgbx, len) };
+    metal::read_wallpaper(w, h, pixels).map_or(std::ptr::null_mut(), |map| {
+        Box::into_raw(Box::new(map)).cast()
+    })
+}
+#[unsafe(no_mangle)]
+unsafe extern "C" fn dd_depth_free(map: *mut c_void) {
+    if !map.is_null() {
+        unsafe { drop(Box::from_raw(map.cast::<metal::Wallpaper>())) }
+    }
+}
+#[unsafe(no_mangle)]
+unsafe extern "C" fn dd_depth_apply(scene: *mut c_void, map: *const c_void) {
+    if let Some(scene) = unsafe { scene.cast::<Scene>().as_mut() } {
+        scene.set_wallpaper(unsafe { map.cast::<metal::Wallpaper>().as_ref() });
+    }
+}
+#[unsafe(no_mangle)]
+unsafe extern "C" fn dd_foreground(scene: *mut c_void, frames: *const [f32; 4], count: usize) {
+    if frames.is_null() || count > 256 {
+        return;
+    }
+    if let Some(scene) = unsafe { scene.cast::<Scene>().as_mut() } {
+        scene.foreground(unsafe { std::slice::from_raw_parts(frames, count) });
+    }
+}
+
 // Each DDDisplay owns one scene. Destruction follows display removal, on the main thread.
 #[unsafe(no_mangle)]
 unsafe extern "C" fn dd_destroy(scene: *mut c_void) {

@@ -53,6 +53,7 @@ lipo "$binary" -verify_arch arm64 x86_64
 lipo "$binary" -archs
 mkdir "$work/image"
 ditto "$app" "$work/image/DriftDock.app"
+cp NOTICE packaging/macos-depth.txt packaging/Depth-Anything-LICENSE-APACHE "$work/image/"
 ln -s /Applications "$work/image/Applications"
 hdiutil create -fs HFS+ -volname DriftDock -srcfolder "$work/image" -format UDZO "$work/DriftDock.dmg"
 hdiutil verify "$work/DriftDock.dmg"

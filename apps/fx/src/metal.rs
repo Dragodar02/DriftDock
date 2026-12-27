@@ -111,6 +111,34 @@ pub struct Frame {
     pub top_inset: f32,
     pub weather: Option<(u8, bool)>,
 }
+/// Retain only the terrain and lighting, never desktop pixels.
+#[cfg(feature = "depth-ai")]
+pub struct Wallpaper(snowhush_core::wallpaper::Terrain, snowhush_core::wallpaper::Light);
+
+#[cfg(feature = "depth-ai")]
+pub fn read_wallpaper(width: usize, height: usize, pixels: &[u8]) -> Option<Wallpaper> {
+    if !(320..=8192).contains(&width) || !(240..=8192).contains(&height) || width * height > 12_000_000 || pixels.len() != width * height * 4 {
+        return None;
+    }
+    let shown = snowhush_core::wallpaper::Shown { width, height, pixels: pixels.to_vec() };
+    let scene = snowhush_depth::read(&shown, COLUMN_WIDTH).ok()?;
+    Some(Wallpaper(scene.terrain, scene.light))
+}
+
+fn snow_light(sprite: &Sprite, size: [f32; 2], cells: (usize, usize), rgba: &[u8]) -> Option<[f32; 4]> {
+    if sprite.scene < 0. || cells.0 == 0 || cells.1 == 0 {
+        return Some([0.; 4]);
+    }
+    let x = ((sprite.position.x / size[0] * cells.0 as f32) as usize).min(cells.0 - 1);
+    let y = (((1. - sprite.position.y / size[1]) * cells.1 as f32) as usize).min(cells.1 - 1);
+    let pixel = &rgba[(y * cells.0 + x) * 4..][..4];
+    // Nearer objects obscure distant snow. Keep a small tolerance at surface contacts.
+    if pixel[3] as f32 / 255. > sprite.scene + 0.02 {
+        return None;
+    }
+    Some([pixel[0] as f32 / 255., pixel[1] as f32 / 255., pixel[2] as f32 / 255., sprite.scene_light])
+}
+
 pub struct Scene {
     actor: SeasonalMascot,
     santa: Santa,
@@ -141,6 +169,22 @@ impl Scene {
             last_config: None,
             mode: None,
         }
+    }
+
+    #[cfg(feature = "depth-ai")]
+    pub fn set_wallpaper(&mut self, wall: Option<&Wallpaper>) {
+        self.sim.picture_depth = wall.is_some();
+        self.sim.picture_frost = false;
+        self.sim.set_picture(wall.map(|w| &w.0), wall.map(|w| &w.1));
+        if wall.is_none() {
+            self.sim.covers.clear();
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    pub fn foreground(&mut self, frames: &[[f32; 4]]) {
+        self.sim.covers.clear();
+        self.sim.covers.extend_from_slice(frames);
     }
 
     fn particles(&mut self, f: &Frame, mode: ParticleMode, intensity: u32) {
@@ -190,6 +234,7 @@ impl Scene {
         }
         self.sprites.resize(self.sim.sprite_count(), Sprite::default());
         let n = self.sim.write_sprites(&mut self.sprites);
+        let (air, cells, _) = self.sim.picture_air();
         for p in &self.sprites[..n] {
             let s = p.size.max(0.6);
             let (style, w, h, a) = if p.rain[0] > 0. {
@@ -200,6 +245,12 @@ impl Scene {
                 (9., 2. * s, 2. * s, 0.)
             };
             let mut q = Quad::effect([p.position.x, p.position.y - h * 0.5, w, h], style, p.alpha, p.leaf[0]);
+            if style == 9. && !air.is_empty() {
+                let Some(light) = snow_light(p, f.size, cells, air) else {
+                    continue;
+                };
+                q.params = light;
+            }
             q.paint[0] = a;
             self.output.push(q);
         }
@@ -332,6 +383,39 @@ impl Scene {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn wallpaper_occludes_only_distant_flakes_and_samples_top_down() {
+        let mut flake = Sprite { position: V2::new(0., 75.), scene: 0.3, scene_light: 0.8, ..Default::default() };
+        let air = [255, 0, 0, 230, 0, 255, 0, 20];
+        let sample = |s: &Sprite| snow_light(s, [100., 100.], (1, 2), &air);
+        assert!(sample(&flake).is_none());
+        flake.position.y = 25.;
+        assert_eq!(sample(&flake), Some([0., 1., 0., 0.8]));
+        flake.position.y = 75.;
+        flake.scene = -1.;
+        assert_eq!(sample(&flake), Some([0.; 4]));
+    }
+
+    #[cfg(feature = "depth-ai")]
+    #[test]
+    #[ignore = "CPU depth inference with embedded weights"]
+    fn depth_wallpaper_end_to_end() {
+        let mut rgbx = Vec::new();
+        for y in 0..360 {
+            for x in 0..640 {
+                let edge = 150 + (x % 123) / 2;
+                rgbx.extend_from_slice(if y < edge { &[160, 212, 240, 255] } else { &[48, 72, 48, 255] });
+            }
+        }
+        let wall = read_wallpaper(640, 360, &rgbx).unwrap();
+        let mut scene = Scene::new(640., 360., 1);
+        scene.set_wallpaper(Some(&wall));
+        let (pixels, (w, h), _) = scene.sim.picture_air();
+        assert_eq!(pixels.len(), w * h * 4);
+        assert!(pixels.chunks_exact(4).any(|p| p[3] > 32));
+        scene.set_wallpaper(None);
+        assert!(scene.sim.picture_air().0.is_empty());
+    }
     #[test]
     fn all_88_reference_frames_have_finite_commands_and_valid_textures() {
         assert_eq!(size_of::<Quad>(), 48);
