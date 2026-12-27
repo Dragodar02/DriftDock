@@ -35,11 +35,16 @@ fn main() {
             .expect("Xcode command line tools");
         assert!(status.success(), "AppKit host compilation failed");
         println!("cargo:rustc-link-arg={}", object.display());
+        // Host.o is linked by rustc, outside clang’s module auto-link step.
+        println!("cargo:rustc-link-lib=objc");
         for framework in [
+            "Foundation",
+            "CoreFoundation",
             "AppKit",
             "QuartzCore",
             "ScreenCaptureKit",
             "AVFoundation",
+            "AVFAudio",
             "ImageIO",
             "UniformTypeIdentifiers",
             "CoreGraphics",
