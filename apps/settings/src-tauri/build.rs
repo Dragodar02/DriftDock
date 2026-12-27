@@ -6,6 +6,7 @@ fn main() {
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
         use std::{env, path::PathBuf, process::Command};
         println!("cargo:rerun-if-changed=macos/Host.m");
+        println!("cargo:rerun-if-changed=macos/DockPins.h");
         let object = PathBuf::from(env::var_os("OUT_DIR").unwrap()).join("Host.o");
         let arch = match env::var("CARGO_CFG_TARGET_ARCH").unwrap().as_str() {
             "aarch64" => "arm64",

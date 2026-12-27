@@ -7,6 +7,9 @@ export CARGO_TARGET_DIR="$PWD/target"
 mkdir -p target/macos
 out="$PWD/target/macos"
 work=$(mktemp -d "$out/build.XXXXXX")
+xcrun clang -fobjc-arc -fmodules -Wall -framework AppKit \
+  apps/settings/src-tauri/macos/NativeTests.m -o "$work/native-tests"
+"$work/native-tests"
 npm --prefix apps/settings run build:mac
 node --test apps/settings/mac/settings.test.mjs
 cargo test --locked -p muelle-settings -p muelle-core -p muelle-config -p driftdock-ipc

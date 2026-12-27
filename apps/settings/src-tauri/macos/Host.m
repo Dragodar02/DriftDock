@@ -4,6 +4,7 @@
 #import <QuartzCore/QuartzCore.h>
 #import <ServiceManagement/ServiceManagement.h>
 #include <stdbool.h>
+#import "DockPins.h"
 
 typedef struct {
     float w,h,start,end,top,dt,x,y;
@@ -142,11 +143,89 @@ static NSPanel *panel(NSRect rect,NSInteger level,BOOL ignores) {
     return p;
 }
 
-@interface DDButton : NSButton
+@interface DDButton : NSButton<NSDraggingSource>
+@property BOOL vertical;
 @property(strong) NSURL *application;
 @end
 @implementation DDButton
 - (BOOL)acceptsFirstMouse:(NSEvent *)event { return YES; }
+- (void)togglePin:(id)sender {
+    NSString *app=DDAppIdentity(_application);
+    if (app) DDSavePins(DDMovePin(DDPins(),app,nil,NO,[DDPins() containsObject:app]));
+}
+
+- (NSMenu *)menuForEvent:(NSEvent *)event {
+    NSString *app=DDAppIdentity(_application);
+    if (!app) return [super menuForEvent:event];
+    NSMenu *menu=[NSMenu new];
+    BOOL pinned=[DDPins() containsObject:app];
+    NSMenuItem *pin=[menu addItemWithTitle:pinned?@"Unpin from Dock":@"Pin to Dock"
+                                     action:@selector(togglePin:) keyEquivalent:@""];
+    pin.target=self;
+    return menu;
+}
+
+- (void)rightMouseDown:(NSEvent *)event {
+    NSMenu *menu=[self menuForEvent:event];
+    if (menu) [NSMenu popUpContextMenu:menu withEvent:event forView:self];
+    else [super rightMouseDown:event];
+}
+
+- (void)mouseDown:(NSEvent *)event {
+    if (event.modifierFlags & NSEventModifierFlagControl) {
+        [self rightMouseDown:event];
+        return;
+    }
+    if (!_application) {
+        [super mouseDown:event];
+        return;
+    }
+    NSPoint start=event.locationInWindow;
+    [self highlight:YES];
+    for (;;) {
+        NSEvent *next=[self.window nextEventMatchingMask:NSEventMaskLeftMouseDragged|NSEventMaskLeftMouseUp];
+        if (!next || next.type==NSEventTypeLeftMouseUp) {
+            [self highlight:NO];
+            if (next && NSPointInRect([self convertPoint:next.locationInWindow fromView:nil],self.bounds))
+                [self performClick:nil];
+            return;
+        }
+        if (hypot(next.locationInWindow.x-start.x,next.locationInWindow.y-start.y)<5.) continue;
+        [self highlight:NO];
+        NSDraggingItem *item=[[NSDraggingItem alloc] initWithPasteboardWriter:_application];
+        [item setDraggingFrame:self.bounds contents:self.image];
+        [self beginDraggingSessionWithItems:@[item] event:next source:self];
+        return;
+    }
+}
+
+- (NSDragOperation)draggingSession:(NSDraggingSession *)session
+        sourceOperationMaskForDraggingContext:(NSDraggingContext)context {
+    return context==NSDraggingContextWithinApplication ? NSDragOperationMove : NSDragOperationNone;
+}
+
+- (NSString *)droppedApp:(id<NSDraggingInfo>)sender {
+    NSArray *urls=[sender.draggingPasteboard readObjectsForClasses:@[NSURL.class]
+        options:@{NSPasteboardURLReadingFileURLsOnlyKey:@YES}];
+    return urls.count==1 ? DDAppIdentity(urls.firstObject) : nil;
+}
+
+- (NSDragOperation)draggingEntered:(id<NSDraggingInfo>)sender {
+    if (![self droppedApp:sender]) return NSDragOperationNone;
+    [self highlight:YES];
+    return [sender.draggingSource isKindOfClass:DDButton.class] ? NSDragOperationMove : NSDragOperationCopy;
+}
+- (void)draggingExited:(id<NSDraggingInfo>)sender { [self highlight:NO]; }
+- (void)draggingEnded:(id<NSDraggingInfo>)sender { [self highlight:NO]; }
+- (BOOL)performDragOperation:(id<NSDraggingInfo>)sender {
+    [self highlight:NO];
+    NSString *app=[self droppedApp:sender];
+    if (!app) return NO;
+    NSPoint p=[self convertPoint:sender.draggingLocation fromView:nil];
+    BOOL after=_vertical ? p.y>=NSMidY(self.bounds) : p.x>=NSMidX(self.bounds);
+    DDSavePins(DDMovePin(DDPins(),app,DDAppIdentity(_application),after,NO));
+    return YES;
+}
 - (void)launch:(id)sender {
     if (!_application) {dd_settings();return;}
     [NSWorkspace.sharedWorkspace openApplicationAtURL:_application
@@ -191,7 +270,7 @@ static NSPanel *panel(NSRect rect,NSInteger level,BOOL ignores) {
     NSUInteger count=MIN(capacity,apps.count+1);
     CGFloat length=56*count+16;
     NSRect frame=NSMakeRect(NSMidX(available)-length/2,NSMinY(available),length,68);
-    if (side) frame=NSMakeRect(side<0?NSMinX(available):NSMaxX(available)-68,NSMidY(available)-length/2,68,length);
+    if (side) frame=NSMakeRect(side == -1 ? NSMinX(available) : NSMaxX(available)-68,NSMidY(available)-length/2,68,length);
     _glass=panel(frame,NSFloatingWindowLevel,YES);
     NSVisualEffectView *glass=[[NSVisualEffectView alloc] initWithFrame:NSMakeRect(0,0,frame.size.width,frame.size.height)];
     glass.material=NSVisualEffectMaterialHUDWindow;
@@ -210,6 +289,8 @@ static NSPanel *panel(NSRect rect,NSInteger level,BOOL ignores) {
         NSPanel *icon=panel(tile,NSFloatingWindowLevel+1,NO);
         DDButton *button=[[DDButton alloc] initWithFrame:NSMakeRect(0,0,48,48)];
         button.bordered=NO;
+        button.vertical=side!=0;
+        [button registerForDraggedTypes:@[NSPasteboardTypeFileURL]];
         button.imagePosition=NSImageOnly;
         button.imageScaling=NSImageScaleProportionallyUpOrDown;
         if (i==count-1) {
@@ -346,7 +427,7 @@ static BOOL covered(NSScreen *screen,NSArray *windows) {
 - (void)rebuild:(id)sender {
     NSWorkspace *workspace=NSWorkspace.sharedWorkspace;
     NSMutableOrderedSet<NSURL *> *apps=[NSMutableOrderedSet orderedSet];
-    for (NSString *identifier in @[@"com.apple.finder",@"com.apple.Safari",@"com.apple.mail",@"com.apple.Terminal"]) {
+    for (NSString *identifier in DDPins()) {
         NSURL *url=[workspace URLForApplicationWithBundleIdentifier:identifier];
         if (url) [apps addObject:url];
     }
@@ -413,6 +494,7 @@ static BOOL covered(NSScreen *screen,NSArray *windows) {
     _status.menu=menu;
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(rebuild:)
         name:NSApplicationDidChangeScreenParametersNotification object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(rebuild:) name:DDPinsChanged object:nil];
     NSNotificationCenter *events=NSWorkspace.sharedWorkspace.notificationCenter;
     for (NSString *name in @[NSWorkspaceDidLaunchApplicationNotification,NSWorkspaceDidTerminateApplicationNotification]) {
         [events addObserver:self selector:@selector(rebuild:) name:name object:nil];
