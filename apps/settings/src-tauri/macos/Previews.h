@@ -8,6 +8,7 @@
 @property(strong) NSTextField *hint;
 @property(strong) NSRunningApplication *app;
 @property NSUInteger generation;
+@property BOOL showingImages;
 + (instancetype)shared;
 @end
 
@@ -19,7 +20,9 @@
     return previews;
 }
 - (void)windowWillClose:(NSNotification *)note {
+    if (note.object!=_panel) return;
     _generation++;
+    _showingImages=NO;
     _app=nil;
     _hint=nil;
     _panel=nil;
@@ -36,6 +39,7 @@
     if (token!=_generation || !_panel) return;
     if (_app.terminated) { [_panel close]; return; }
     if (!CGPreflightScreenCaptureAccess()) { _hint.stringValue=@"Window images unavailable."; return; }
+    _showingImages=YES;
     NSUInteger count=0;
     for (SCWindow *window in windows) {
         if (window.owningApplication.processID!=_app.processIdentifier || !window.onScreen || window.windowLayer!=0 ||
@@ -59,10 +63,15 @@
         __weak NSButton *tile=button;
         [SCScreenshotManager captureImageWithFilter:filter configuration:config
             completionHandler:^(CGImageRef image,NSError *error) {
-                if (!image || error) return;
+                if (!image || error) {
+                    dispatch_async(dispatch_get_main_queue(), ^{
+                        if (token==self.generation && !CGPreflightScreenCaptureAccess()) [self.panel close];
+                    });
+                    return;
+                }
                 CGImageRef copy=CGImageRetain(image);
                 dispatch_async(dispatch_get_main_queue(), ^{
-                    if (token==self.generation && tile && CGPreflightScreenCaptureAccess())
+                    if (token==self.generation && !self.app.terminated && tile && CGPreflightScreenCaptureAccess())
                         tile.image=[[NSImage alloc] initWithCGImage:copy size:NSZeroSize];
                     CGImageRelease(copy);
                 });

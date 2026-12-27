@@ -505,6 +505,10 @@ static BOOL covered(NSScreen *screen,NSArray *windows) {
         windows=CFBridgingRelease(CGWindowListCopyWindowInfo(kCGWindowListOptionOnScreenOnly |
             kCGWindowListExcludeDesktopElements,kCGNullWindowID));
     }
+    // Retire already displayed thumbnails too, not just pending callbacks.
+    DDPreviews *previews=DDPreviews.shared;
+    if (previews.panel && (previews.app.terminated ||
+        (previews.showingImages && !CGPreflightScreenCaptureAccess()))) [previews.panel close];
     BOOL visible=NO;
     BOOL depth=[NSUserDefaults.standardUserDefaults boolForKey:DDDepthKey];
     BOOL widgets=[NSUserDefaults.standardUserDefaults boolForKey:DDStripKey];

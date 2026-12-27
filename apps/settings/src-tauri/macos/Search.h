@@ -20,7 +20,7 @@ static NSArray<NSURL *> *DDCatalog(void) {
     for (NSString *path in @[@"/Applications",@"/Applications/Utilities",@"/System/Applications",
                              @"/System/Applications/Utilities",[@"~/Applications" stringByExpandingTildeInPath]]) {
         NSArray *items=[fm contentsOfDirectoryAtURL:[NSURL fileURLWithPath:path isDirectory:YES]
-            includingPropertiesForKeys:nil options:NSDirectoryEnumerationSkipsHiddenFiles error:nil];
+            includingPropertiesForKeys:nil options:NSDirectoryEnumerationSkipsHiddenFiles error:NULL];
         for (NSURL *url in items) {
             if ([url.pathExtension.lowercaseString isEqual:@"app"] && [NSBundle bundleWithURL:url].executableURL)
                 [found addObject:url];
@@ -38,6 +38,7 @@ static NSArray<NSURL *> *DDCatalog(void) {
 @property(strong) NSMetadataQuery *query;
 @property NSInteger selected;
 @property(copy) NSString *answer;
+@property NSUInteger generation;
 @end
 
 @implementation DDSearch
@@ -50,9 +51,21 @@ static NSArray<NSURL *> *DDCatalog(void) {
     }
 }
 - (void)windowWillClose:(NSNotification *)note {
+    // This reusable panel keeps its cells alive across searches. Drop file
+    // URLs, paths, query results and stale selection as soon as it closes.
+    _generation++;
     [self cancelLookup];
     _files=@[];
+    _apps=@[];
+    _selected=-1;
+    _answer=nil;
     _field.stringValue=@"";
+    for (NSButton *button in _rows) {
+        ((NSCell *)button.cell).representedObject=nil;
+        button.title=@"";
+        button.toolTip=nil;
+        button.hidden=YES;
+    }
 }
 - (void)choose:(id)sender {
     if (sender==_field) {
@@ -197,8 +210,8 @@ static NSArray<NSURL *> *DDCatalog(void) {
     }
     for (NSRunningApplication *app in NSWorkspace.sharedWorkspace.runningApplications)
         if (app.activationPolicy==NSApplicationActivationPolicyRegular && app.bundleURL) [active addObject:app.bundleURL];
-    NSArray *initial=active.array;
-    _apps=initial;
+    NSUInteger token=++_generation;
+    _apps=active.array;
     [self controlTextDidChange:nil];
     [NSApp activateIgnoringOtherApps:YES];
     [_panel center];
@@ -207,7 +220,7 @@ static NSArray<NSURL *> *DDCatalog(void) {
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0), ^{
         NSArray *catalog=DDCatalog();
         dispatch_async(dispatch_get_main_queue(), ^{
-            if (!self.panel.visible || self.apps!=initial) return;
+            if (!self.panel.visible || self.generation!=token) return;
             [active addObjectsFromArray:catalog];
             self.apps=active.array;
             [self reload];
